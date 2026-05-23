@@ -1,0 +1,47 @@
+%% Mermaid ERD for Emelda's InnSync
+erDiagram
+  USERS ||--o{ USER_ROLES : has
+  ROLES ||--o{ USER_ROLES : includes
+  ROLES ||--o{ ROLE_PERMISSIONS : has
+  PERMISSIONS ||--o{ ROLE_PERMISSIONS : maps
+  USERS ||--o{ USER_SESSIONS : has
+  USERS ||--o{ AUDIT_LOGS : performs
+  USERS ||--o{ CHECKINS : performs
+  GUESTS ||--o{ RESERVATIONS : makes
+  RESERVATIONS ||--o{ RESERVATION_ROOMS : contains
+  ROOMS ||--o{ RESERVATION_ROOMS : assigned
+  ROOM_CATEGORIES ||--o{ ROOMS : contains
+  RESERVATIONS ||--o{ CHECKINS : leads_to
+  RESERVATIONS ||--o{ CHECKOUTS : leads_to
+  RESERVATIONS ||--o{ INVOICES : billed_by
+  INVOICES ||--o{ PAYMENTS : paid_by
+  GUESTS ||--o{ ORDERS : places
+  ORDERS ||--o{ ORDER_ITEMS : consists_of
+  MENU_ITEMS ||--o{ ORDER_ITEMS : referenced_by
+  ORDERS ||--o{ KOT_TICKETS : issues
+  INVENTORY_ITEMS ||--o{ INVENTORY_TRANSACTIONS : logged
+  SUPPLIERS ||--o{ INVENTORY_ITEMS : supplies
+
+  USERS {
+    int id PK
+    varchar email
+  }
+  ROLES {
+    int id PK
+    varchar name
+  }
+  GUESTS {
+    int id PK
+  }
+  RESERVATIONS {
+    bigInt id PK
+  }
+  ROOMS {
+    int id PK
+  }
+  ORDERS {
+    bigInt id PK
+  }
+  MENU_ITEMS {
+    int id PK
+  }

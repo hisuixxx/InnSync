@@ -1,0 +1,2894 @@
+<?php
+require_once __DIR__ . '/../api/bootstrap.php';
+
+$sessionUser = current_user();
+if ($sessionUser !== null) {
+  $role = strtolower((string)($sessionUser['role'] ?? ''));
+  if ($role === 'guest') {
+    header('Location: guest.html');
+    exit;
+  }
+  if ($role !== 'staff') {
+    header('Location: admin.php');
+    exit;
+  }
+}
+?>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>InnSync Cashier Console</title>
+  <link rel="stylesheet" href="assets/styles.css">
+  <style>
+    .cashier-shell {
+      min-height: calc(100vh - 84px);
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      gap: 0;
+      background: linear-gradient(160deg, #f8f6f1 0%, #eef2f8 100%);
+    }
+
+    .cashier-nav {
+      background: linear-gradient(180deg, #11244f 0%, #0a1835 100%);
+      border-right: none;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+    }
+
+    .nav-tab {
+      width: 100%;
+      min-height: 54px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.82rem;
+      line-height: 1.2;
+      text-align: left;
+      padding: 10px 12px;
+      cursor: pointer;
+      box-shadow: none;
+    }
+
+    .nav-tab.active {
+      background: linear-gradient(120deg, #2f7f74, #4b9a8f);
+      color: #fff;
+      transform: translateY(-1px);
+    }
+
+    .cashier-content {
+      padding: 18px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .panel-view { display: none; }
+    .panel-view.active { display: block; }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.95fr);
+      gap: 12px;
+      align-items: stretch;
+      margin-bottom: 12px;
+    }
+
+    .promo-card,
+    .order-card,
+    .panel-card {
+      background: #fff;
+      border: 1px solid rgba(23, 63, 149, 0.14);
+      border-radius: 14px;
+      box-shadow: 0 12px 24px rgba(23, 63, 149, 0.06);
+    }
+
+    .promo-card {
+      padding: 14px;
+      display: grid;
+      grid-template-rows: auto auto auto 1fr;
+      gap: 10px;
+    }
+
+    .search-bar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .search-bar input {
+      border-radius: 8px;
+      border: 1px solid rgba(23, 63, 149, 0.14);
+      background: #fff;
+      padding: 9px 10px;
+      min-height: 40px;
+    }
+
+    .search-bar button {
+      border-radius: 8px;
+      border: none;
+      padding: 10px 12px;
+      background: linear-gradient(120deg, #173f95, #2f7f74);
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .room-strip {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+
+    .room-pill {
+      border: 1px solid #cfd8ee;
+      background: #fff;
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      white-space: nowrap;
+      cursor: pointer;
+      color: #6b3214;
+    }
+
+    .room-pill.active {
+      background: linear-gradient(120deg, #173f95, #2f7f74);
+      border-color: #173f95;
+      color: #fff;
+    }
+
+    .category-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .cat-pill {
+      border: 1px solid rgba(23, 63, 149, 0.14);
+      border-radius: 999px;
+      background: #fff;
+      color: #334155;
+      padding: 7px 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .cat-pill.active {
+      border-color: #9bb8f3;
+      background: #eaf1ff;
+      color: #173f95;
+    }
+
+    .menu-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 12px;
+    }
+
+    .menu-card {
+      border: 1px solid rgba(23, 63, 149, 0.14);
+      border-radius: 16px;
+      background: #fff;
+      padding: 14px;
+      display: grid;
+      gap: 8px;
+      cursor: pointer;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+      min-height: auto;
+      box-shadow: 0 10px 20px rgba(23, 63, 149, 0.05);
+    }
+
+    .menu-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 24px rgba(23, 63, 149, 0.12);
+    }
+
+    .menu-card strong {
+      font-size: 1.02rem;
+      line-height: 1.25;
+      color: #132a57;
+    }
+
+    .menu-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.84rem;
+      color: #4b5563;
+      align-items: center;
+    }
+
+    .menu-meta span:first-child {
+      font-weight: 700;
+      color: #9b4a18;
+    }
+
+    .order-card {
+      padding: 14px;
+      display: grid;
+      grid-template-rows: auto auto 1fr auto;
+      gap: 10px;
+    }
+
+    .order-lines {
+      max-height: 44vh;
+      overflow: auto;
+      display: grid;
+      gap: 8px;
+    }
+
+    .order-line {
+      border: 1px solid #d8e4f7;
+      border-radius: 10px;
+      padding: 8px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: center;
+      background: #fffdfa;
+    }
+
+    .qty-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .qty-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: none;
+      background: #173f95;
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .checkout-box {
+      border-top: 1px dashed #cfd8e3;
+      padding-top: 8px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .section-title {
+      color: #173f95;
+      font-size: 1.02rem;
+      margin: 0;
+      line-height: 1.2;
+      font-weight: 700;
+    }
+
+    .booking-block {
+      border: 1px solid rgba(23, 63, 149, 0.14);
+      border-radius: 10px;
+      background: #fff;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+
+    .booking-block h3 {
+      margin: 0 0 8px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #173f95;
+    }
+
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .summary {
+      display: grid;
+      gap: 5px;
+      border-top: 1px dashed #cfd8e3;
+      margin-top: 8px;
+      padding-top: 8px;
+    }
+
+    .summary .line {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.9rem;
+    }
+
+    .summary .line.total {
+      font-weight: 800;
+      color: #173f95;
+      font-size: 1rem;
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(160px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .metric {
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(23, 63, 149, 0.14);
+      border-radius: 14px;
+      padding: 10px;
+    }
+
+    .metric h4 {
+      margin: 0;
+      color: #173f95;
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .metric p {
+      margin: 8px 0 0;
+      color: #173f95;
+      font-size: 1.42rem;
+      font-weight: 700;
+    }
+
+    .panel-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 12px;
+      align-items: start;
+    }
+
+    #view-frontdesk {
+      max-height: calc(100vh - 152px);
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding-right: 4px;
+      scrollbar-gutter: stable both-edges;
+    }
+
+    #view-frontdesk .panel-card {
+      min-width: 0;
+    }
+
+    #view-frontdesk .panel-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    #view-frontdesk .table-scroll {
+      max-height: clamp(220px, 34vh, 360px);
+      overflow: auto;
+    }
+
+    .panel-card {
+      padding: 12px;
+    }
+
+    #toast {
+      position: fixed;
+      top: 88px;
+      right: 18px;
+      left: auto;
+      bottom: auto;
+      z-index: 2200;
+      max-width: min(380px, calc(100vw - 36px));
+    }
+
+    .receipt-modal {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background: rgba(9, 22, 46, 0.55);
+      backdrop-filter: blur(6px);
+      z-index: 2000;
+    }
+
+    .receipt-modal.open {
+      display: flex;
+    }
+
+    .receipt-modal .panel-card {
+      width: min(420px, 100%);
+      max-height: 90vh;
+      overflow: auto;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+    }
+
+    .receipt-header {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .receipt-sheet {
+      display: grid;
+      gap: 8px;
+      background: #fff;
+      border-radius: 8px;
+      padding: 12px;
+      font-family: "Courier New", Consolas, monospace;
+      color: #1f1f1f;
+    }
+
+    .receipt-top {
+      display: grid;
+      gap: 4px;
+      text-align: center;
+    }
+
+    .receipt-brand h2 {
+      margin: 0;
+      font-size: 1.05rem;
+      letter-spacing: 0.3px;
+    }
+
+    .receipt-brand p {
+      margin: 6px 0 0;
+      color: #3d3d3d;
+      line-height: 1.3;
+      font-size: 0.8rem;
+    }
+
+    .receipt-title {
+      text-align: center;
+      font-size: 1rem;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      margin: 0;
+    }
+
+    .receipt-meta-grid {
+      display: grid;
+      gap: 6px;
+    }
+
+    .receipt-info-grid {
+      display: grid;
+      gap: 6px;
+    }
+
+    .receipt-block h4 {
+      margin: 0 0 8px;
+      font-size: 0.82rem;
+      letter-spacing: 0.2px;
+    }
+
+    .receipt-block p {
+      margin: 0;
+      line-height: 1.3;
+      white-space: pre-line;
+      color: #202020;
+      font-size: 0.8rem;
+    }
+
+    .receipt-value-grid {
+      display: grid;
+      gap: 4px;
+    }
+
+    .receipt-value-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.8rem;
+    }
+
+    .receipt-total-banner {
+      border-top: 1px dashed #111;
+      border-bottom: 1px dashed #111;
+      padding: 6px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .receipt-total-banner h3 {
+      margin: 0;
+      font-size: 0.95rem;
+    }
+
+    .receipt-total-banner .amount {
+      font-size: 1rem;
+      font-weight: 800;
+    }
+
+    .receipt-table th,
+    .receipt-table td {
+      padding: 4px 2px;
+      border-bottom: 1px dotted #bbb;
+      font-size: 0.79rem;
+    }
+
+    .receipt-table th {
+      text-align: left;
+      color: #1d1d1d;
+      font-weight: 800;
+      letter-spacing: 0;
+    }
+
+    .receipt-table td:nth-child(1),
+    .receipt-table td:nth-child(3),
+    .receipt-table td:nth-child(4),
+    .receipt-table td:nth-child(5) {
+      text-align: center;
+    }
+
+    .receipt-footer-grid {
+      display: grid;
+      gap: 6px;
+    }
+
+    .receipt-section-title {
+      margin: 0 0 10px;
+      font-size: 0.82rem;
+      font-weight: 800;
+    }
+
+    .receipt-terms {
+      display: grid;
+      gap: 6px;
+    }
+
+    .receipt-seal {
+      justify-self: center;
+      width: 100%;
+      height: auto;
+      border: 0;
+      border-radius: 0;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #222;
+      background: transparent;
+      font-size: 0.82rem;
+      margin-top: 4px;
+    }
+
+    .receipt-actions .btn {
+      padding: 6px 10px;
+      font-size: 0.78rem;
+    }
+
+    .receipt-compact-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      gap: 8px;
+    }
+
+    .receipt-sep {
+      border-top: 1px dashed #111;
+      margin: 4px 0;
+    }
+
+    .receipt-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .panel-card h3 {
+      margin: 2px 0 10px;
+    }
+
+    .billing-hero {
+      display: grid;
+      gap: 12px;
+    }
+
+    .billing-kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .billing-kpi {
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(23, 63, 149, 0.14);
+      border-radius: 16px;
+      padding: 12px;
+      box-shadow: 0 10px 22px rgba(23, 63, 149, 0.08);
+      display: grid;
+      gap: 6px;
+    }
+
+    .billing-kpi span {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #173f95;
+      font-weight: 700;
+    }
+
+    .billing-kpi strong {
+      font-size: 1.35rem;
+      color: #173f95;
+    }
+
+    .billing-kpi small {
+      color: #7c6758;
+      font-size: 0.8rem;
+    }
+
+    .billing-layout {
+      display: grid;
+      grid-template-columns: 1fr 1.1fr;
+      gap: 12px;
+    }
+
+    .billing-card {
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(23, 63, 149, 0.14);
+      border-radius: 20px;
+      padding: 14px;
+      box-shadow: 0 14px 34px rgba(23, 63, 149, 0.08);
+      display: grid;
+      gap: 12px;
+      align-content: start;
+    }
+
+    .billing-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .billing-card-head p {
+      margin: 0;
+      font-size: 0.82rem;
+      color: #5b6472;
+    }
+
+    .invoice-picker {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 8px;
+    }
+
+    .invoice-picker input,
+    .invoice-picker button,
+    .billing-actions input,
+    .billing-actions select {
+      border-radius: 12px;
+      min-height: 42px;
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .detail-item {
+      background: #f8fbff;
+      border: 1px solid #d8e4f7;
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: grid;
+      gap: 4px;
+    }
+
+    .detail-item span {
+      font-size: 0.76rem;
+      color: #173f95;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      font-weight: 700;
+    }
+
+    .detail-item strong {
+      color: #173158;
+      font-size: 0.98rem;
+      line-height: 1.3;
+      word-break: break-word;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .summary-item {
+      background: #ffffff;
+      border: 1px solid #d8e4f7;
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: grid;
+      gap: 2px;
+    }
+
+    .summary-item strong {
+      display: block;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      color: #173f95;
+      margin-bottom: 4px;
+    }
+
+    .billing-actions {
+      display: grid;
+      gap: 10px;
+    }
+
+    .billing-actions .actions-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .billing-actions .actions-row.three {
+      grid-template-columns: 1fr 1fr 1fr;
+    }
+
+    .payment-grid {
+      display: grid;
+      gap: 10px;
+    }
+
+    .payment-line {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: #eaf1ff;
+      color: #173f95;
+    }
+
+    .status-pill.paid { background: #dcfce7; color: #166534; }
+    .status-pill.partial { background: #fef3c7; color: #92400e; }
+    .status-pill.unpaid { background: #fee2e2; color: #991b1b; }
+    .status-pill.pending { background: #ffe7dd; color: #9c2f08; }
+    .status-pill.processed { background: #dff6ea; color: #0f6a4f; }
+
+    .invoice-table th,
+    .invoice-table td,
+    .payment-table th,
+    .payment-table td {
+      padding: 8px 6px;
+      border-bottom: 1px solid #d8e4f7;
+      font-size: 0.86rem;
+    }
+
+    .payment-table th,
+    .invoice-table th {
+      text-align: left;
+      color: #173f95;
+      font-weight: 800;
+    }
+
+    .invoice-table td:last-child,
+    .payment-table td:last-child {
+      font-weight: 700;
+    }
+
+    .ops-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+      margin-bottom: 12px;
+      align-items: start;
+    }
+
+    .ops-card {
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(160, 90, 35, 0.2);
+      border-radius: 16px;
+      padding: 12px;
+      display: grid;
+      gap: 8px;
+      box-shadow: 0 10px 24px rgba(77, 35, 10, 0.08);
+      min-width: 0;
+      overflow: hidden;
+      align-content: start;
+    }
+
+    .ops-card h3 {
+      margin: 0;
+      font-size: 1.02rem;
+    }
+
+    .ops-card p {
+      margin: 0;
+      color: #85543a;
+      font-size: 0.82rem;
+    }
+
+    .ops-card input,
+    .ops-card select {
+      min-height: 40px;
+      width: 100%;
+      min-width: 0;
+      border-radius: 10px;
+      border: 1px solid #efcdb7;
+      background: #fffaf7;
+      padding: 8px 10px;
+    }
+
+    .ops-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .ops-actions .btn {
+      min-width: 0;
+    }
+
+    .restaurant-shell {
+      display: grid;
+      gap: 12px;
+    }
+
+    .restaurant-kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .restaurant-grid {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 12px;
+    }
+
+    .restaurant-list {
+      display: grid;
+      gap: 8px;
+      max-height: 360px;
+      overflow: auto;
+    }
+
+    .restaurant-item {
+      background: #fffaf7;
+      border: 1px solid #f3d8c7;
+      border-radius: 12px;
+      padding: 10px;
+      display: grid;
+      gap: 4px;
+    }
+
+    .restaurant-item-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: center;
+      font-size: 0.9rem;
+    }
+
+    .restaurant-item-meta {
+      font-size: 0.82rem;
+      color: #784d34;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .pill-status {
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+    }
+
+    .pill-status.paid { background: #d9f8ee; color: #0b684f; }
+    .pill-status.partial { background: #fff4d1; color: #8a6200; }
+    .pill-status.pending { background: #ffe2d8; color: #8a2600; }
+
+    .table-scroll {
+      overflow-x: auto;
+    }
+
+    @media (max-width: 1060px) {
+      .hero-grid,
+      .panel-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .metric-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .billing-kpis,
+      .billing-layout {
+        grid-template-columns: 1fr;
+      }
+
+      .restaurant-kpis,
+      .restaurant-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .ops-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .invoice-picker,
+      .billing-actions .actions-row.three,
+      .detail-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .billing-actions .actions-row.three > *:last-child {
+        grid-column: 1 / -1;
+      }
+
+      .cashier-shell {
+        grid-template-columns: 220px 1fr;
+      }
+
+      .nav-tab {
+        width: 100%;
+        min-height: 50px;
+      }
+    }
+
+    @media (max-width: 820px) {
+      .app-header {
+        padding: 12px 14px;
+        gap: 12px;
+        flex-wrap: wrap;
+        align-items: flex-start;
+      }
+
+      .user-block {
+        width: 100%;
+        justify-content: space-between;
+      }
+
+      .cashier-shell {
+        grid-template-columns: 1fr;
+      }
+
+      .cashier-nav {
+        position: sticky;
+        top: 0;
+        z-index: 25;
+        flex-direction: row;
+        justify-content: flex-start;
+        align-items: stretch;
+        overflow-x: auto;
+        padding: 10px;
+        border-right: none;
+        border-bottom: 1px solid rgba(160, 90, 35, 0.18);
+      }
+
+      .nav-tab {
+        flex: 0 0 auto;
+        width: auto;
+        min-width: 72px;
+        height: 52px;
+        padding: 8px 10px;
+      }
+
+      .cashier-content {
+        padding: 14px;
+      }
+
+      #view-frontdesk {
+        max-height: none;
+        overflow: visible;
+        padding-right: 0;
+      }
+
+      .hero-grid,
+      .billing-layout,
+      .billing-kpis,
+      .panel-grid,
+      .ops-grid,
+      .restaurant-kpis,
+      .restaurant-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .invoice-picker,
+      .detail-grid,
+      .billing-actions .actions-row,
+      .billing-actions .actions-row.three,
+      .payment-line {
+        grid-template-columns: 1fr;
+      }
+
+      .menu-grid {
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      }
+
+      .metric-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .receipt-modal {
+        padding: 10px;
+      }
+
+      .receipt-modal .panel-card {
+        width: min(100%, 100%);
+        max-height: 92vh;
+      }
+
+      .receipt-sheet {
+        padding: 10px;
+      }
+
+      .billing-card,
+      .promo-card,
+      .order-card,
+      .panel-card {
+        border-radius: 16px;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .app-header h1 {
+        font-size: 1.1rem;
+      }
+
+      .app-header p {
+        font-size: 0.82rem;
+      }
+
+      .cashier-nav {
+        gap: 8px;
+        padding: 8px;
+      }
+
+      .nav-tab {
+        min-width: 64px;
+        height: 48px;
+        font-size: 0.68rem;
+      }
+
+      .cashier-content {
+        padding: 10px;
+        gap: 12px;
+      }
+
+      #view-frontdesk {
+        max-height: none;
+        overflow: visible;
+      }
+
+      .promo-card,
+      .order-card,
+      .panel-card,
+      .billing-card {
+        padding: 10px;
+        border-radius: 14px;
+      }
+
+      #toast {
+        position: fixed;
+        top: 88px;
+        right: 18px;
+        left: auto;
+        bottom: auto;
+        z-index: 2200;
+        max-width: min(380px, calc(100vw - 36px));
+      }
+
+      .menu-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .menu-card,
+      .billing-kpi,
+      .detail-item,
+      .summary-item {
+        padding: 9px 10px;
+      }
+
+      .metric p,
+      .billing-kpi strong {
+        font-size: 1.15rem;
+      }
+
+      .search-bar {
+        grid-template-columns: 1fr;
+      }
+
+      .search-bar button {
+        width: 100%;
+      }
+
+      .room-strip,
+      .category-tabs {
+        gap: 6px;
+      }
+
+      .room-pill,
+      .cat-pill {
+        padding: 7px 10px;
+        font-size: 0.8rem;
+      }
+
+      .order-line {
+        grid-template-columns: 1fr;
+      }
+
+      .qty-box {
+        justify-content: flex-start;
+      }
+
+      .receipt-modal .panel-card {
+        border-radius: 14px;
+      }
+
+      .receipt-table th,
+      .receipt-table td,
+      .invoice-table th,
+      .invoice-table td,
+      .payment-table th,
+      .payment-table td {
+        font-size: 0.76rem;
+        padding: 6px 4px;
+      }
+
+      .billing-card-head {
+        align-items: flex-start;
+      }
+
+      .actions-row.three,
+      .billing-actions .actions-row.three {
+        grid-template-columns: 1fr;
+      }
+
+      .ops-actions {
+        grid-template-columns: 1fr;
+      }
+
+      .billing-actions .actions-row.three > *:last-child {
+        grid-column: auto;
+      }
+    }
+
+    .room-guide {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .room-guide-card {
+      border: 1px solid rgba(23, 63, 149, 0.14);
+      border-radius: 16px;
+      padding: 10px;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+    }
+
+    .room-guide-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 24px rgba(23, 63, 149, 0.14);
+      border-color: #9bb8f3;
+    }
+
+    .room-guide-card.active {
+      border-color: #173f95;
+      box-shadow: 0 0 0 2px rgba(23, 63, 149, 0.12);
+    }
+
+    .room-image {
+      height: 104px;
+      border-radius: 14px;
+      background: linear-gradient(140deg, #6d7a47, #4e6136);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      font-size: 1.02rem;
+    }
+
+    .room-name {
+      margin: 0;
+      font-size: 1.05rem;
+      color: #142b60;
+      font-weight: 700;
+    }
+
+    .room-sub {
+      margin: 2px 0 0;
+      color: #6b7280;
+      font-size: 0.9rem;
+    }
+
+    .room-meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .room-price {
+      color: #9b4a18;
+      font-weight: 800;
+      font-size: 1.06rem;
+    }
+
+    .room-capacity {
+      border: 1px solid rgba(23, 63, 149, 0.14);
+      background: #f8fafc;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.79rem;
+      color: #334155;
+    }
+
+    .room-status-pill {
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      width: fit-content;
+    }
+
+    .room-status-pill.available {
+      color: #14532d;
+      background: #dcfce7;
+    }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand-block">
+      <h1>InnSync</h1>
+      <p>Cashier Transactions and Operations</p>
+    </div>
+    <div class="user-block">
+      <span id="sessionUser">Cashier</span>
+      <button id="btnLogout" class="btn danger">Logout</button>
+    </div>
+  </header>
+
+  <main class="cashier-shell">
+    <aside class="cashier-nav side-panel">
+      <button class="tab-btn nav-tab active" data-view="dashboard">Dashboard</button>
+      <button class="tab-btn nav-tab" data-view="booking">Room Booking</button>
+      <button class="tab-btn nav-tab" data-view="orders">Restaurant Orders</button>
+      <button class="tab-btn nav-tab" data-view="billing">Billing</button>
+      <button class="tab-btn nav-tab" data-view="frontdesk">Front Desk</button>
+    </aside>
+
+    <section class="cashier-content">
+      <section id="view-dashboard" class="panel-view active">
+        <div class="restaurant-shell">
+          <div class="restaurant-kpis">
+            <div class="billing-kpi">
+              <span>Restaurant Orders</span>
+              <strong id="restMetricOrders">0</strong>
+              <small>Recent cashier food/drink orders</small>
+            </div>
+            <div class="billing-kpi">
+              <span>Restaurant Sales</span>
+              <strong id="restMetricSales">PHP 0.00</strong>
+              <small>From recent order stream</small>
+            </div>
+            <div class="billing-kpi">
+              <span>Average Ticket</span>
+              <strong id="restMetricAvg">PHP 0.00</strong>
+              <small>Average per restaurant order</small>
+            </div>
+            <div class="billing-kpi">
+              <span>Pending Orders</span>
+              <strong id="restMetricPending">0</strong>
+              <small>Orders waiting to be processed</small>
+            </div>
+          </div>
+
+          <div class="restaurant-grid">
+            <div class="billing-card">
+              <div class="billing-card-head">
+                <div>
+                  <h3>Restaurant Order Stream</h3>
+                  <p>Auto-fed from cashier checkouts that include food or drinks.</p>
+                </div>
+                <button id="btnRefreshRestaurant" class="btn primary">Refresh</button>
+              </div>
+              <div id="restaurantOrderList" class="restaurant-list"></div>
+            </div>
+
+            <div class="billing-card">
+              <div class="billing-card-head">
+                <div>
+                  <h3>Top Selling Menu Items</h3>
+                  <p>Most frequently ordered food/drink items.</p>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table>
+                  <thead><tr><th>Item</th><th>Qty</th></tr></thead>
+                  <tbody id="restaurantTopItemsBody"></tbody>
+                </table>
+              </div>
+              <button id="btnGoFoodPos" class="btn teal full">Open Restaurant Orders</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-pos" class="panel-view">
+        <div class="hero-grid">
+          <div class="promo-card">
+            <h2 id="posModeTitle" class="section-title" style="margin:0;">Restaurant Offers (Food &amp; Beverages)</h2>
+            <div id="bookingInfoBlock" style="display:none; gap:12px; margin-bottom:8px;">
+              <div class="booking-block">
+                <h3>Guest Information</h3>
+                <div class="form-grid-2">
+                  <input id="bookFirstName" placeholder="First name">
+                  <input id="bookLastName" placeholder="Last name">
+                  <input id="bookEmail" type="email" placeholder="Email address">
+                  <input id="bookPhone" placeholder="Phone number">
+                </div>
+              </div>
+
+              <div class="booking-block">
+                <h3>Room Selection</h3>
+                <div id="roomGuide" class="room-guide"></div>
+                <p id="selectedRoomHint" class="hint" style="margin:4px 0 8px;">Selected room: none</p>
+              </div>
+            </div>
+
+            <div class="search-bar">
+              <input id="menuSearch" type="search" placeholder="Search food and beverage offers...">
+              <button id="btnRefreshPos">Refresh</button>
+            </div>
+            <div class="category-tabs" id="categoryTabs"></div>
+            <div class="menu-grid" id="menuGrid"></div>
+          </div>
+
+          <div class="order-card">
+            <div>
+              <h2 id="posCartTitle" class="section-title" style="margin:0;">My Restaurant Cart</h2>
+              <p id="posCartHint" class="hint" style="margin:4px 0 8px;">Send your food and beverage order to cashier.</p>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; gap:8px; align-items:center;">
+              <button id="btnWalkIn" class="btn teal" type="button">Walk-in: ON</button>
+              <div id="selectedContext" class="hint" style="margin:0; text-align:right;">Walk-in customer</div>
+            </div>
+
+            <div class="order-lines" id="orderLines">
+              <p style="color:#8e8e8e; margin:0;">No item in cart yet.</p>
+            </div>
+
+            <div class="checkout-box">
+              <div class="summary">
+                <div class="line"><span>Items</span><strong id="itemsCount">0</strong></div>
+                <div class="line"><span>Subtotal</span><strong id="subtotal">PHP 0.00</strong></div>
+                <div class="line total"><span>Total</span><strong id="orderTotal">PHP 0.00</strong></div>
+              </div>
+
+              <div id="customerFields" style="display:none; gap:8px;">
+                <input id="customerName" type="text" placeholder="Customer full name">
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                  <input id="customerEmail" type="email" placeholder="Customer email (optional)">
+                  <input id="customerPhone" type="text" placeholder="Customer contact (optional)">
+                </div>
+              </div>
+
+              <div>
+                <label class="hint" for="reservationId">Reservation ID (optional)</label>
+                <input id="reservationId" type="number" placeholder="e.g. 101">
+              </div>
+
+              <div>
+                <label class="hint" for="posNotes">Order notes</label>
+                <textarea id="posNotes" rows="2" placeholder="Special request for this order"></textarea>
+              </div>
+
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <button id="btnClearOrder" class="btn danger full">Clear</button>
+                <button id="btnCheckout" class="btn primary full">Checkout</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="receipt-modal" id="receiptPanel" aria-hidden="true">
+          <div class="panel-card">
+            <div class="receipt-sheet">
+              <div class="receipt-header">
+                <div class="receipt-actions">
+                  <button id="btnPrintReceiptNow" class="btn gold">Print Receipt PDF</button>
+                  <button id="btnExportReceiptCsv" class="btn teal">Export Receipt CSV</button>
+                  <button id="btnCloseReceipt" class="btn danger">Close</button>
+                </div>
+              </div>
+
+              <div class="receipt-top">
+                <div class="receipt-brand">
+                  <h2>InnSync</h2>
+                  <p>Imelda's Garden Hotel and Restaurant<br>Nautical Highway, Poblacion, Bansud<br>Oriental MIndoro, Philippines</p>
+                </div>
+                <h1 class="receipt-title">CASH RECEIPT</h1>
+              </div>
+
+              <div class="receipt-sep"></div>
+
+              <div class="receipt-info-grid">
+                <div class="receipt-block">
+                  <h4>CUSTOMER</h4>
+                  <p id="receiptBillTo"></p>
+                </div>
+                <div class="receipt-block">
+                  <h4>REFERENCE</h4>
+                  <p id="receiptShipTo"></p>
+                </div>
+                <div class="receipt-block">
+                  <h4>RECEIPT DETAILS</h4>
+                  <div class="receipt-value-grid" id="receiptInfoValues"></div>
+                </div>
+              </div>
+
+              <div class="receipt-total-banner">
+                <h3>Receipt Total</h3>
+                <div class="amount" id="receiptBigTotal">PHP 0.00</div>
+              </div>
+
+              <div class="table-scroll">
+                <table id="receiptTable" class="receipt-table">
+                  <thead><tr><th>QTY</th><th>DESCRIPTION</th><th>UNIT PRICE</th><th>AMOUNT</th></tr></thead>
+                  <tbody id="receiptBody"></tbody>
+                </table>
+              </div>
+
+              <div id="receiptTotals" class="receipt-meta-grid"></div>
+
+              <div class="receipt-footer-grid">
+                <div class="receipt-terms">
+                  <div>
+                    <h4 class="receipt-section-title">PAYMENT INSTRUCTION</h4>
+                    <p id="receiptPaymentInstructions"></p>
+                  </div>
+                </div>
+                <div class="receipt-seal">|||| ||| || ||||| ||| |||| ||||</div>
+                <div style="text-align:center; font-weight:800; letter-spacing:1px;">THANK YOU</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-billing" class="panel-view">
+          <div class="billing-hero">
+            <div class="billing-kpis">
+              <div class="billing-kpi">
+                <span>Invoice</span>
+                <strong id="billingMetricInvoiceNo">--</strong>
+                <small id="billingMetricInvoiceLabel">Waiting for invoice</small>
+              </div>
+              <div class="billing-kpi">
+                <span>Amount Due</span>
+                <strong id="billingMetricDue">PHP 0.00</strong>
+                <small id="billingMetricGuest">Guest not loaded</small>
+              </div>
+              <div class="billing-kpi">
+                <span>Balance</span>
+                <strong id="billingMetricBalance">PHP 0.00</strong>
+                <small id="billingMetricPaid">Paid PHP 0.00</small>
+              </div>
+              <div class="billing-kpi">
+                <span>Status</span>
+                <strong id="billingMetricStatus">UNPAID</strong>
+                <small id="billingMetricUpdated">Latest invoice not loaded</small>
+              </div>
+            </div>
+
+            <div class="billing-layout">
+              <div class="billing-card">
+                <div class="billing-card-head">
+                  <div>
+                    <h3>Guest Information</h3>
+                    <p>Auto-loaded from the latest invoice or manual invoice ID.</p>
+                  </div>
+                  <span id="billingAutoLabel" class="status-pill unpaid">Auto load ready</span>
+                </div>
+
+                <div class="invoice-picker">
+                  <input id="invoiceIdInput" type="number" placeholder="Invoice ID">
+                  <button id="btnLoadInvoice" class="btn primary">Load Invoice</button>
+                  <button id="btnLoadLatestInvoice" class="btn teal">Auto Load Latest</button>
+                </div>
+
+                <div class="detail-grid">
+                  <div class="detail-item"><span>Guest</span><strong id="billingGuestName">--</strong></div>
+                  <div class="detail-item"><span>Reservation</span><strong id="billingReservation">--</strong></div>
+                  <div class="detail-item"><span>Invoice No.</span><strong id="billingInvoiceNo">--</strong></div>
+                  <div class="detail-item"><span>Invoice Date</span><strong id="billingInvoiceDate">--</strong></div>
+                  <div class="detail-item"><span>Room / Stay</span><strong id="billingStay">--</strong></div>
+                  <div class="detail-item"><span>Status</span><strong id="billingStatus">UNPAID</strong></div>
+                </div>
+              </div>
+
+              <div class="billing-card">
+                <div class="billing-card-head">
+                  <div>
+                    <h3>Billing Summary</h3>
+                    <p>Invoice breakdown and line items.</p>
+                  </div>
+                  <span id="billingBalanceBadge" class="status-pill unpaid">PHP 0.00 balance</span>
+                </div>
+                <div id="invoiceSummary" class="summary-grid"></div>
+                <div class="table-scroll">
+                  <table id="invoiceItemsTable" class="invoice-table">
+                    <thead><tr><th>Type</th><th>Description</th><th>Qty</th><th>Unit</th><th>Total</th></tr></thead>
+                    <tbody id="invoiceItemsBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div class="billing-layout">
+              <div class="billing-card">
+                <div class="billing-card-head">
+                  <div>
+                    <h3>Payment Options</h3>
+                    <p>Record the billing and issue the invoice receipt.</p>
+                  </div>
+                </div>
+
+                <div class="billing-actions">
+                  <div class="payment-line">
+                    <input id="payAmount" type="number" step="0.01" placeholder="Amount">
+                    <select id="billPayMethod">
+                      <option value="cash">Cash</option>
+                      <option value="card">Card</option>
+                      <option value="digital_wallet">Digital Wallet</option>
+                    </select>
+                  </div>
+                  <input id="payReference" type="text" placeholder="Payment reference / note">
+                  <div class="actions-row three">
+                    <button id="btnRecordPayment" class="btn teal full">Record Payment</button>
+                    <button id="btnPrintInvoice" class="btn gold full">Print Invoice PDF</button>
+                    <button id="btnPrintReceipt" class="btn gold full">Print Last Receipt PDF</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="billing-card">
+                <div class="billing-card-head">
+                  <div>
+                    <h3>Transaction History</h3>
+                    <p>Payments recorded for the current invoice.</p>
+                  </div>
+                </div>
+                <div class="table-scroll">
+                  <table class="payment-table">
+                    <thead><tr><th>Date</th><th>Method</th><th>Reference</th><th>Amount</th><th>Status</th></tr></thead>
+                    <tbody id="invoicePaymentsBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+      </section>
+
+      <section id="view-frontdesk" class="panel-view">
+        <div class="ops-grid">
+          <div class="ops-card">
+            <h3>Check-in / Check-out</h3>
+            <p>Select a reservation and process room status.</p>
+            <select id="frontdeskReservationSelect"></select>
+            <div class="ops-actions">
+              <button id="btnFrontdeskCheckin" class="btn primary">Check-in</button>
+              <button id="btnFrontdeskCheckout" class="btn danger">Check-out</button>
+            </div>
+          </div>
+
+          <div class="ops-card">
+            <h3>Room Status</h3>
+            <p>Update the cleaning/occupancy state of a room.</p>
+            <select id="frontdeskRoomSelect"></select>
+            <select id="frontdeskRoomStatusSelect">
+              <option value="available">Available</option>
+              <option value="occupied">Occupied</option>
+              <option value="vacant_clean">Vacant & Clean</option>
+              <option value="dirty">Dirty</option>
+              <option value="maintenance">Maintenance</option>
+            </select>
+            <button id="btnFrontdeskRoomUpdate" class="btn primary">Update Status</button>
+          </div>
+
+          <div class="ops-card">
+            <h3>Guest Services</h3>
+            <p>Send service requests for a room to operations.</p>
+            <input id="frontdeskServiceRoom" type="text" placeholder="Room number">
+            <select id="frontdeskServiceType">
+              <option value="housekeeping">Housekeeping</option>
+              <option value="laundry">Laundry</option>
+              <option value="maintenance">Maintenance</option>
+              <option value="restaurant">Restaurant Follow-up</option>
+            </select>
+            <button id="btnFrontdeskServiceRequest" class="btn teal">Request Service</button>
+          </div>
+        </div>
+
+        <div class="metric-grid">
+          <div class="metric"><h4>Active Reservations</h4><p id="metricReservations">0</p></div>
+          <div class="metric"><h4>Recent Transactions</h4><p id="metricTransactions">0</p></div>
+          <div class="metric"><h4>Cashflow (Recent)</h4><p id="metricCashflow">PHP 0.00</p></div>
+        </div>
+
+        <div class="panel-grid">
+          <div class="panel-card">
+            <h3>Active Reservations / Rooms</h3>
+            <div class="table-scroll">
+              <table id="frontdeskResTable">
+                <thead><tr><th>Code</th><th>Guest</th><th>Room</th><th>Stay</th><th>Status</th></tr></thead>
+                <tbody id="frontdeskResBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <h3>Recent Transactions</h3>
+            <div class="table-scroll">
+              <table id="txnTable">
+                <thead><tr><th>Time</th><th>Guest</th><th>Invoice</th><th>Method</th><th>Amount</th><th>Status</th></tr></thead>
+                <tbody id="txnBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <h3>Shared POS Feed (Guest + Cashier)</h3>
+            <div class="table-scroll">
+              <table id="cashierPosFeedTable">
+                <thead><tr><th>Time</th><th>Source</th><th>Actor</th><th>Reservation</th><th>Items</th><th>Total</th></tr></thead>
+                <tbody id="cashierPosFeedBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <h3>Cashier Checkout Queue</h3>
+            <div class="table-scroll">
+              <table id="checkoutQueueTable">
+                <thead><tr><th>Time</th><th>Customer</th><th>Reference</th><th>Items</th><th>Total</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody id="checkoutQueueBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div id="loginModal" class="modal">
+    <div class="modal-card">
+      <h3>Cashier Login</h3>
+      <input id="loginEmail" type="email" placeholder="Email">
+      <input id="loginPassword" type="password" placeholder="Password">
+      <button id="btnLogin" class="btn primary full">Sign In</button>
+      <p class="hint">Cashier access only.</p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const noopStyle = new Proxy({}, {
+      get: () => undefined,
+      set: () => true,
+    });
+
+    const noopList = {
+      add() {},
+      remove() {},
+      toggle() { return false; },
+      contains() { return false; },
+    };
+
+    const noopElement = new Proxy({}, {
+      get(target, prop) {
+        if (prop === 'classList') return noopList;
+        if (prop === 'style') return noopStyle;
+        if (prop === 'dataset') return {};
+        if (prop === 'value' || prop === 'textContent' || prop === 'innerHTML' || prop === 'innerText') return '';
+        if (prop === 'checked') return false;
+        if (prop === 'disabled') return false;
+        if (prop === 'length') return 0;
+        if (prop === Symbol.toPrimitive) return () => '';
+        return () => {};
+      },
+      set() {
+        return true;
+      },
+    });
+
+    const el = (id) => document.getElementById(id) || noopElement;
+    const state = {
+      user: null,
+      menu: [],
+      categories: [],
+      posMode: 'booking',
+      walkInActive: true,
+      selectedCategory: 'Meals',
+      selectedRoomId: null,
+      selectedReservation: null,
+      reservations: [],
+      frontdeskReservations: [],
+      rooms: [],
+      restaurantPanel: null,
+      cart: [],
+      posFeed: [],
+      checkoutQueue: [],
+      lastReceipt: null,
+      currentInvoiceId: null,
+      currentInvoice: null,
+      lastTransactionId: null,
+    };
+
+    const ROOM_CATALOG = [
+      { room_id: 1, room_number: 101, room_type: 'Family Room', price: 2950, capacity: 5, available: true },
+      { room_id: 2, room_number: 103, room_type: 'Executive Suite', price: 1950, capacity: 2, available: true },
+      { room_id: 3, room_number: 202, room_type: 'Family Room', price: 2950, capacity: 5, available: true },
+      { room_id: 4, room_number: 204, room_type: 'Deluxe Room', price: 1700, capacity: 3, available: true },
+      { room_id: 5, room_number: 205, room_type: 'Deluxe Room', price: 1950, capacity: 4, available: true },
+      { room_id: 6, room_number: 206, room_type: 'Deluxe Room', price: 1600, capacity: 2, available: true },
+      { room_id: 7, room_number: 207, room_type: 'Single Room', price: 800, capacity: 1, available: true },
+      { room_id: 8, room_number: 208, room_type: 'Dormitory', price: 2500, capacity: 6, available: true },
+      { room_id: 9, room_number: 209, room_type: 'Single Room', price: 1000, capacity: 2, available: true },
+      { room_id: 10, room_number: 301, room_type: 'Single Room', price: 1150, capacity: 1, available: true },
+    ];
+
+    const POS_CATALOG = [
+      { menu_id: 'room-deluxe', name: 'Deluxe Room', category: 'Room', price: 2899 },
+      { menu_id: 'room-family', name: 'Family Room', category: 'Room', price: 4199 },
+      { menu_id: 'room-suite', name: 'Suite Room', category: 'Room', price: 5499 },
+
+      { menu_id: 'value-fried-chicken-rice', name: 'Fried Chicken with Rice', category: 'Food', price: 150 },
+      { menu_id: 'value-shanghai-roll-rice', name: 'Shanghai Roll with Rice', category: 'Food', price: 120 },
+      { menu_id: 'value-siomai-rice', name: 'Siomai with Rice', category: 'Food', price: 110 },
+      { menu_id: 'value-fried-siomai-rice', name: 'Fried Siomai with Rice', category: 'Food', price: 110 },
+      { menu_id: 'value-sinigang-isda-rice', name: 'Sinigang na Isda with Rice', category: 'Food', price: 150 },
+      { menu_id: 'value-chicken-teriyaki-rice', name: 'Chicken Teriyaki with Rice', category: 'Food', price: 150 },
+      { menu_id: 'pasta-spaghetti', name: 'Spaghetti', category: 'Food', price: 90 },
+      { menu_id: 'pasta-spaghetti-chicken', name: 'Spaghetti with Chicken', category: 'Food', price: 150 },
+      { menu_id: 'pasta-carbonara-classic', name: 'Carbonara', category: 'Food', price: 90 },
+      { menu_id: 'pasta-carbonara-chicken', name: 'Carbonara with Chicken', category: 'Food', price: 160 },
+      { menu_id: 'pasta-tuna', name: 'Tuna Pasta', category: 'Food', price: 95 },
+      { menu_id: 'pasta-tuna-chicken', name: 'Tuna Pasta with Chicken', category: 'Food', price: 180 },
+      { menu_id: 'pasta-spicy-tuna', name: 'Spicy Tuna Pasta', category: 'Food', price: 95 },
+      { menu_id: 'pasta-spicy-tuna-chicken', name: 'Spicy Tuna Pasta with Chicken', category: 'Food', price: 180 },
+      { menu_id: 'fries-plain', name: 'French Fries', category: 'Food', price: 60 },
+      { menu_id: 'fries-with-chicken', name: 'French Fries with Chicken', category: 'Food', price: 140 },
+      { menu_id: 'pizza-ham-cheese', name: 'Classic Ham and Cheese Pizza', category: 'Food', price: 150 },
+      { menu_id: 'pizza-hawaiian', name: 'Hawaiian Pizza', category: 'Food', price: 180 },
+      { menu_id: 'pizza-pepperoni-cheese', name: 'Pepperoni and Cheese Pizza', category: 'Food', price: 220 },
+      { menu_id: 'burger-classic-cheese', name: 'Classic Cheese Burger', category: 'Food', price: 75 },
+      { menu_id: 'burger-classic-cheese-fries', name: 'Classic Cheese Burger with Fries', category: 'Food', price: 130 },
+      { menu_id: 'burger-crispy-chicken', name: 'Crispy Chicken Burger', category: 'Food', price: 95 },
+      { menu_id: 'burger-crispy-chicken-fries', name: 'Crispy Chicken Burger with Fries', category: 'Food', price: 150 },
+      { menu_id: 'fries-flavored', name: 'Flavored Fries', category: 'Food', price: 75 },
+      { menu_id: 'nachos', name: 'Nachos', category: 'Food', price: 150 },
+      { menu_id: 'chicken-pops', name: 'Chicken Pops', category: 'Food', price: 100 },
+      { menu_id: 'pasta-beefy-spaghetti', name: 'Beefy Spaghetti', category: 'Food', price: 75 },
+      { menu_id: 'pasta-beefy-spaghetti-pops', name: 'Beefy Spaghetti with Chicken Pops', category: 'Food', price: 120 },
+      { menu_id: 'pasta-beefy-carbonara', name: 'Beefy Carbonara', category: 'Food', price: 75 },
+      { menu_id: 'pasta-beefy-carbonara-pops', name: 'Beefy Carbonara with Chicken Pops', category: 'Food', price: 120 },
+      { menu_id: 'pasta-hot-tuna', name: 'Spicy Hot Tuna Pasta', category: 'Food', price: 120 },
+      { menu_id: 'pasta-hot-tuna-pops', name: 'Spicy Hot Tuna Pasta with Chicken Pops', category: 'Food', price: 180 },
+
+      { menu_id: 'drink-coke-royal-sprite', name: 'Coke / Royal / Sprite', category: 'Drink', price: 25 },
+      { menu_id: 'drink-dm-juice', name: 'DM Juice', category: 'Drink', price: 45 },
+      { menu_id: 'drink-sanmig-light-apple', name: 'San Mig Light / Apple', category: 'Drink', price: 60 },
+      { menu_id: 'drink-redhorse-500', name: 'Red Horse (500ml)', category: 'Drink', price: 65 },
+      { menu_id: 'drink-redhorse-1l', name: 'Red Horse (1 Liter)', category: 'Drink', price: 120 },
+      { menu_id: 'drink-smb-small', name: 'SMB (Small)', category: 'Drink', price: 65 },
+      { menu_id: 'coffee-hot-americano', name: 'Hot Americano', category: 'Drink', price: 50 },
+      { menu_id: 'coffee-hot-hazelnut', name: 'Hot Hazelnut', category: 'Drink', price: 65 },
+      { menu_id: 'coffee-hot-almond', name: 'Hot Almond', category: 'Drink', price: 65 },
+      { menu_id: 'coffee-hot-cafe-latte', name: 'Hot Cafe Latte', category: 'Drink', price: 90 },
+      { menu_id: 'coffee-hot-spanish-latte', name: 'Hot Spanish Latte', category: 'Drink', price: 95 },
+      { menu_id: 'coffee-iced-americano', name: 'Iced Americano', category: 'Drink', price: 65 },
+      { menu_id: 'coffee-iced-hazelnut', name: 'Iced Hazelnut', category: 'Drink', price: 70 },
+      { menu_id: 'coffee-iced-almond', name: 'Iced Almond Coffee', category: 'Drink', price: 75 },
+      { menu_id: 'coffee-iced-latte', name: 'Iced Latte', category: 'Drink', price: 90 },
+      { menu_id: 'coffee-iced-spanish-latte', name: 'Iced Spanish Latte', category: 'Drink', price: 95 },
+      { menu_id: 'coffee-crunchy-peanut-latte', name: 'Crunchy Peanut Latte', category: 'Drink', price: 120 },
+      { menu_id: 'coffee-nutella-latte', name: 'Nutella Latte', category: 'Drink', price: 120 },
+      { menu_id: 'coffee-mocha-latte', name: 'Mocha Latte', category: 'Drink', price: 120 },
+      { menu_id: 'frappe-oreo', name: 'Oreo Frappuccino', category: 'Drink', price: 140 },
+      { menu_id: 'frappe-mocha', name: 'Mocha Frappuccino', category: 'Drink', price: 140 },
+      { menu_id: 'frappe-espresso', name: 'Espresso Frappuccino', category: 'Drink', price: 140 },
+      { menu_id: 'milk-milo-saurus', name: 'Milo Saurus', category: 'Drink', price: 95 },
+      { menu_id: 'milk-milky-oreo', name: 'Milky Oreo', category: 'Drink', price: 95 },
+      { menu_id: 'milk-mango-latte', name: 'Mango Latte', category: 'Drink', price: 95 },
+      { menu_id: 'milk-strawberry-latte', name: 'Strawberry Latte', category: 'Drink', price: 95 },
+      { menu_id: 'milk-blueberry-latte', name: 'Blueberry Latte', category: 'Drink', price: 95 },
+      { menu_id: 'matcha-latte', name: 'Matcha Latte (Cold/Hot)', category: 'Drink', price: 95 },
+      { menu_id: 'matcha-sweet', name: 'Sweet Matcha (Cold/Hot)', category: 'Drink', price: 95 },
+      { menu_id: 'matcha-dirty', name: 'Dirty Matcha (Cold/Hot)', category: 'Drink', price: 95 },
+
+      { menu_id: 'svc-housekeeping', name: 'Housekeeping', category: 'Service', price: 0 },
+      { menu_id: 'svc-laundry', name: 'Laundry Service', category: 'Service', price: 120 },
+      { menu_id: 'svc-airport', name: 'Airport Transfer', category: 'Service', price: 850 },
+      { menu_id: 'svc-spa', name: 'In-room Spa', category: 'Service', price: 1299 },
+    ];
+
+    function toast(msg) {
+      el('toast').textContent = msg;
+      el('toast').classList.add('show');
+      setTimeout(() => el('toast').classList.remove('show'), 2400);
+    }
+
+    function money(v) {
+      return new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(Number(v || 0));
+    }
+
+    function posGroupForItem(item) {
+      const id = String(item?.menu_id || '').toLowerCase();
+      const category = String(item?.category || '').toLowerCase();
+      if (category === 'room') return 'Room';
+      if (category === 'service') return 'Service';
+      if (id.startsWith('value-')) return 'Meals';
+      if (id.startsWith('pizza-')) return 'Pizza';
+      if (id.startsWith('burger-')) return 'Burgers';
+      if (id.startsWith('fries-') || id === 'nachos' || id === 'chicken-pops') return 'Fries';
+      if (id.startsWith('pasta-')) return 'Pasta';
+      if (id.startsWith('coffee-')) return 'Coffee';
+      if (id.startsWith('frappe-')) return 'Frappe';
+      if (id.startsWith('milk-')) return 'Milk Series';
+      if (id.startsWith('matcha-')) return 'Matcha';
+      if (id.startsWith('drink-')) return 'Drinks';
+      if (category === 'drink') return 'Drinks';
+      return category === 'food' ? 'Meals' : 'Other';
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        ...opts,
+      });
+
+      const data = await res.json().catch(() => ({ success: false, message: 'Invalid response.' }));
+      if (!res.ok || data.success === false) throw new Error(data.message || 'Request failed.');
+      return data;
+    }
+
+    function renderRoomGuide() {
+      const cards = ROOM_CATALOG.sort((a, b) => Number(a.room_number) - Number(b.room_number));
+      el('roomGuide').innerHTML = cards.map((room) => {
+        const active = Number(state.selectedRoomId) === Number(room.room_id);
+        return `
+          <article class="room-guide-card ${active ? 'active' : ''}" data-room-id="${room.room_id}">
+            <div class="room-image">ROOM</div>
+            <h4 class="room-name">${room.room_type}</h4>
+            <p class="room-sub">Room ${room.room_number}</p>
+            <div class="room-meta">
+              <span class="room-price">${money(room.price)}</span>
+              <span class="room-capacity">${room.capacity} pax</span>
+            </div>
+            <span class="room-status-pill available">${room.available ? 'Available' : 'Unavailable'}</span>
+          </article>
+        `;
+      }).join('');
+
+      const selected = ROOM_CATALOG.find((r) => Number(r.room_id) === Number(state.selectedRoomId));
+      el('selectedRoomHint').textContent = selected
+        ? `Selected room: Room ${selected.room_number} (${selected.room_type})`
+        : 'Selected room: none';
+    }
+
+    function applyPosMode(mode) {
+      state.posMode = mode === 'orders' ? 'orders' : 'booking';
+
+      if (state.posMode === 'booking') {
+        if (state.selectedCategory !== 'Room') {
+          state.selectedCategory = 'Room';
+        }
+      } else {
+        if (!state.categories.includes(state.selectedCategory) || state.selectedCategory === 'All') {
+          state.selectedCategory = state.categories.find((cat) => cat !== 'All') || 'Meals';
+        }
+        state.selectedReservation = null;
+      }
+
+      const titleEl = el('posModeTitle');
+      const cartTitleEl = el('posCartTitle');
+      const cartHintEl = el('posCartHint');
+      const bookingInfoEl = el('bookingInfoBlock');
+      const searchEl = el('menuSearch');
+      if (titleEl) {
+        titleEl.textContent = state.posMode === 'booking' ? 'Room Booking' : 'Restaurant Offers (Food & Beverages)';
+      }
+      if (cartTitleEl) {
+        cartTitleEl.textContent = state.posMode === 'booking' ? 'My Booking Cart' : 'My Restaurant Cart';
+      }
+      if (cartHintEl) {
+        cartHintEl.textContent = state.posMode === 'booking'
+          ? 'Finalize room booking details before checkout.'
+          : 'Send your food and beverage order to cashier.';
+      }
+      if (bookingInfoEl) {
+        bookingInfoEl.style.display = state.posMode === 'booking' ? 'grid' : 'none';
+      }
+      if (searchEl) {
+        searchEl.placeholder = state.posMode === 'booking' ? 'Search room offers...' : 'Search food and beverage offers...';
+      }
+
+      if (state.posMode === 'booking') {
+        renderRoomGuide();
+      } else {
+        renderCategoryTabs();
+        renderMenuGrid();
+      }
+      renderSelectedContext();
+      updateWalkInUi();
+    }
+
+    function toggleWalkIn() {
+      state.walkInActive = !state.walkInActive;
+      updateWalkInUi();
+    }
+
+    function updateWalkInUi() {
+      const button = el('btnWalkIn');
+      const customerFields = el('customerFields');
+
+      if (button) {
+        button.textContent = `Walk-in: ${state.walkInActive ? 'ON' : 'OFF'}`;
+        button.className = state.walkInActive ? 'btn teal' : 'btn primary';
+      }
+
+      if (customerFields) {
+        customerFields.style.display = state.walkInActive ? 'none' : 'grid';
+      }
+
+      renderSelectedContext();
+    }
+
+    function switchView(name) {
+      const targetView = (name === 'booking' || name === 'orders') ? 'pos' : name;
+      document.querySelectorAll('.nav-tab').forEach((btn) => btn.classList.toggle('active', btn.dataset.view === name));
+      document.querySelectorAll('.panel-view').forEach((view) => view.classList.toggle('active', view.id === `view-${targetView}`));
+
+      if (name === 'booking' || name === 'orders') {
+        applyPosMode(name);
+      }
+
+      if (name === 'billing' && !state.currentInvoiceId) {
+        loadLatestInvoice().catch(() => {});
+      }
+    }
+
+    async function login() {
+      try {
+        const payload = {
+          email: el('loginEmail').value.trim(),
+          password: el('loginPassword').value,
+        };
+
+        const data = await api('../api/auth.php?action=login', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+
+        state.user = data.data.user;
+        const role = String(state.user.role || '').toLowerCase();
+        if (role === 'guest') {
+          window.location.href = 'guest.html';
+          return;
+        }
+        if (role !== 'staff') {
+          window.location.href = 'admin.php';
+          return;
+        }
+
+        el('sessionUser').textContent = `${state.user.name} (${state.user.role})`;
+        el('loginModal').classList.remove('open');
+        el('loginEmail').value = '';
+        el('loginPassword').value = '';
+        await bootstrapCashier();
+      } catch (err) {
+        throw err;
+      }
+    }
+
+    async function checkSession() {
+      try {
+        const data = await api('../api/auth.php?action=me');
+        state.user = data.data.user;
+        const role = String(state.user.role || '').toLowerCase();
+        if (role === 'guest') {
+          window.location.href = 'guest.html';
+          return;
+        }
+        if (role !== 'staff') {
+          window.location.href = 'admin.php';
+          return;
+        }
+
+        el('sessionUser').textContent = `${state.user.name} (${state.user.role})`;
+        el('loginModal').classList.remove('open');
+        await bootstrapCashier();
+      } catch {
+        el('loginModal').classList.add('open');
+      }
+    }
+
+    async function bootstrapCashier() {
+      try {
+        await Promise.all([
+          loadMenu(),
+          loadReservations(),
+          loadFrontdeskReservations(),
+          loadRoomStatuses(),
+          loadRecentTransactions(),
+          loadPosFeed(),
+          loadCheckoutQueue(),
+          loadRestaurantPanel(),
+        ]);
+      } catch (err) {
+        console.warn('Some data failed to load:', err);
+      }
+      try {
+        await loadLatestInvoice();
+      } catch {
+        // Billing not critical
+      }
+    }
+
+    async function loadMenu() {
+      state.menu = POS_CATALOG.slice();
+      const preferred = ['Meals', 'Pizza', 'Burgers', 'Fries', 'Pasta', 'Drinks', 'Coffee', 'Frappe', 'Milk Series', 'Matcha'];
+      const present = new Set(state.menu.map((m) => posGroupForItem(m)));
+      state.categories = ['All', ...preferred.filter((cat) => present.has(cat))];
+      applyPosMode(state.posMode);
+    }
+
+    async function loadReservations() {
+      const data = await api('../api/hms.php?action=cashier.reservations&status=checked_in&limit=200');
+      state.reservations = data.data.rows || [];
+      renderRoomStrip();
+    }
+
+    async function loadFrontdeskReservations() {
+      const data = await api('../api/hms.php?action=cashier.reservations&limit=300');
+      state.frontdeskReservations = data.data.rows || [];
+      renderFrontdeskReservations();
+    }
+
+    async function loadRoomStatuses() {
+      const data = await api('../api/hms.php?action=room.statuses');
+      state.rooms = data.data.rows || [];
+      renderRoomStatusOptions();
+    }
+
+    async function loadRestaurantPanel() {
+      const data = await api('../api/hms.php?action=restaurant.panel&limit=120');
+      state.restaurantPanel = data.data || {};
+      renderRestaurantPanel();
+    }
+
+    async function loadRecentTransactions() {
+      const data = await api('../api/billing.php?action=recent.transactions&limit=25');
+      const rows = data.data.rows || [];
+      renderTransactions(rows);
+    }
+
+    async function loadPosFeed() {
+      const data = await api('../api/reports.php?action=pos.feed&limit=60');
+      state.posFeed = data.data.rows || [];
+      el('cashierPosFeedBody').innerHTML = state.posFeed.map((r) => `
+        <tr>
+          <td>${r.created_at || '-'}</td>
+          <td>${String(r.source || '-').toUpperCase()}</td>
+          <td>${r.actor_name || '-'} (${r.actor_email || '-'})</td>
+          <td>${r.reservation_id || '-'}</td>
+          <td>${r.items_count || 0}</td>
+          <td>${money(r.total || 0)}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="6">No POS activity yet.</td></tr>';
+    }
+
+    async function loadCheckoutQueue() {
+      const data = await api('../api/hms.php?action=cashier.checkouts&limit=80');
+      state.checkoutQueue = data.data.rows || [];
+      el('checkoutQueueBody').innerHTML = state.checkoutQueue.map((r) => `
+        <tr>
+          <td>${r.createdAt || '-'}</td>
+          <td>${r.guestName || 'Walk-in Customer'}</td>
+          <td>${r.reservationLabel || 'Walk-in'}</td>
+          <td>${r.itemsCount || 0}</td>
+          <td>${money(r.total || 0)}</td>
+          <td>${String(r.status || 'pending').toUpperCase()}</td>
+          <td>${String(r.status || 'pending').toLowerCase() === 'processed' ? 'Done' : `<button class="btn primary" data-process-checkout="${r.requestId}">Process</button>`}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="7">No checkout queue entries.</td></tr>';
+    }
+
+    async function processCheckout(requestId) {
+      await api('../api/hms.php?action=cashier.checkout.process', {
+        method: 'POST',
+        body: JSON.stringify({ requestId }),
+      });
+      toast(`Checkout #${requestId} marked as processed.`);
+      await Promise.all([loadCheckoutQueue(), loadRestaurantPanel()]);
+    }
+
+    async function processFrontdeskCheckin() {
+      const reservationId = Number(el('frontdeskReservationSelect').value || 0);
+      if (!reservationId) {
+        toast('Select a reservation first.');
+        return;
+      }
+
+      await api('../api/hms.php?action=frontdesk.checkin', {
+        method: 'POST',
+        body: JSON.stringify({ reservationId }),
+      });
+      toast(`Reservation #${reservationId} checked in.`);
+      await Promise.all([loadReservations(), loadFrontdeskReservations(), loadRoomStatuses()]);
+    }
+
+    async function processFrontdeskCheckout() {
+      const reservationId = Number(el('frontdeskReservationSelect').value || 0);
+      if (!reservationId) {
+        toast('Select a reservation first.');
+        return;
+      }
+
+      const data = await api('../api/hms.php?action=frontdesk.checkout', {
+        method: 'POST',
+        body: JSON.stringify({ reservationId }),
+      });
+
+      if (data.data.invoice && data.data.invoice.invoiceId) {
+        state.currentInvoiceId = Number(data.data.invoice.invoiceId);
+        el('invoiceIdInput').value = String(state.currentInvoiceId);
+        await loadInvoice(state.currentInvoiceId).catch(() => {});
+      }
+
+      toast(`Reservation #${reservationId} checked out.`);
+      await Promise.all([loadReservations(), loadFrontdeskReservations(), loadRoomStatuses(), loadRecentTransactions()]);
+    }
+
+    async function updateFrontdeskRoomStatus() {
+      const roomId = Number(el('frontdeskRoomSelect').value || 0);
+      const status = String(el('frontdeskRoomStatusSelect').value || '').trim();
+      if (!roomId || !status) {
+        toast('Select room and status.');
+        return;
+      }
+
+      await api('../api/hms.php?action=room.status.update', {
+        method: 'POST',
+        body: JSON.stringify({ roomId, status }),
+      });
+      toast('Room status updated.');
+      await loadRoomStatuses();
+    }
+
+    async function createFrontdeskServiceRequest() {
+      const roomNumber = String(el('frontdeskServiceRoom').value || '').trim();
+      const serviceType = String(el('frontdeskServiceType').value || '').trim();
+      if (!roomNumber) {
+        toast('Enter a room number.');
+        return;
+      }
+
+      await api('../api/hms.php?action=frontdesk.service.request', {
+        method: 'POST',
+        body: JSON.stringify({ roomNumber, serviceType }),
+      });
+
+      toast(`Service request sent for room ${roomNumber}.`);
+      el('frontdeskServiceRoom').value = '';
+    }
+
+    function renderCategoryTabs() {
+      const categories = state.posMode === 'orders'
+        ? state.categories.filter((cat) => cat !== 'All' && cat !== 'Room' && cat !== 'Service')
+        : ['Room'];
+
+      el('categoryTabs').innerHTML = categories.map((cat) => `
+        <button class="cat-pill ${cat === state.selectedCategory ? 'active' : ''}" data-cat="${cat}">${cat}</button>
+      `).join('');
+    }
+
+    function renderMenuGrid() {
+      const search = String(el('menuSearch').value || '').toLowerCase();
+      const filtered = state.menu.filter((m) => {
+        const group = posGroupForItem(m);
+        const inCategory = state.selectedCategory === 'All' || group === state.selectedCategory;
+        const inSearch = search === '' || String(m.name).toLowerCase().includes(search) || group.toLowerCase().includes(search);
+        return inCategory && inSearch;
+      });
+
+      el('menuGrid').innerHTML = filtered.map((m) => `
+        <article class="menu-card" data-menu-id="${m.menu_id}">
+          <strong>${m.name}</strong>
+          <div class="menu-meta"><span>${posGroupForItem(m)}</span><span>${money(m.price)}</span></div>
+        </article>
+      `).join('') || '<p style="margin:0;color:#8b8b8b;">No menu items found.</p>';
+    }
+
+    function renderRoomStrip() {
+      const pills = ['<button class="room-pill ' + (state.selectedReservation === null ? 'active' : '') + '" data-room-mode="walkin">Walk-in</button>'];
+      state.reservations.forEach((r) => {
+        const active = state.selectedReservation && Number(state.selectedReservation.reservation_id) === Number(r.reservation_id);
+        pills.push(`<button class="room-pill ${active ? 'active' : ''}" data-res-id="${r.reservation_id}">${r.room_numbers || 'Room'} - ${r.guest_name}</button>`);
+      });
+      el('roomStrip').innerHTML = pills.join('');
+      renderSelectedContext();
+    }
+
+    function renderSelectedContext() {
+      if (state.walkInActive) {
+        el('selectedContext').textContent = state.posMode === 'booking' ? 'Walk-in booking' : 'Walk-in restaurant order';
+        return;
+      }
+
+      if (state.posMode === 'booking') {
+        const selected = ROOM_CATALOG.find((r) => Number(r.room_id) === Number(state.selectedRoomId));
+        el('selectedContext').textContent = selected ? `Room ${selected.room_number} (${selected.room_type})` : 'No room selected';
+        return;
+      }
+
+      if (state.posMode === 'orders') {
+        el('selectedContext').textContent = 'Named restaurant order';
+        return;
+      }
+
+      el('selectedContext').textContent = 'Walk-in customer';
+    }
+
+    function syncBookingCartFromSelectedRoom() {
+      if (state.posMode !== 'booking') {
+        return;
+      }
+
+      const selected = ROOM_CATALOG.find((r) => Number(r.room_id) === Number(state.selectedRoomId));
+      if (!selected) {
+        return;
+      }
+
+      state.cart = [{
+        menu_id: `room-${selected.room_id}`,
+        name: `${selected.room_type} (Room ${selected.room_number})`,
+        category: 'Room',
+        price: Number(selected.price || 0),
+        quantity: 1,
+      }];
+      renderCart();
+    }
+
+    function renderRoomStatusOptions() {
+      el('frontdeskRoomSelect').innerHTML = state.rooms.map((room) => {
+        const roomNumber = room.room_number || `Room #${room.room_id}`;
+        const roomType = room.room_type || 'Room';
+        const currentStatus = String(room.status || 'unknown').toUpperCase();
+        return `<option value="${room.room_id}">${roomNumber} (${roomType}) - ${currentStatus}</option>`;
+      }).join('') || '<option value="">No rooms available</option>';
+    }
+
+    function renderRestaurantPanel() {
+      const panel = state.restaurantPanel || {};
+      const summary = panel.summary || {};
+      const rows = Array.isArray(panel.rows) ? panel.rows : [];
+      const topItems = Array.isArray(panel.topItems) ? panel.topItems : [];
+
+      el('restMetricOrders').textContent = String(summary.totalOrders || 0);
+      el('restMetricSales').textContent = money(summary.totalSales || 0);
+      el('restMetricAvg').textContent = money(summary.averageTicket || 0);
+      el('restMetricPending').textContent = String(summary.pendingOrders || 0);
+
+      el('restaurantOrderList').innerHTML = rows.map((row) => `
+        <article class="restaurant-item">
+          <div class="restaurant-item-head">
+            <strong>${row.guestName || 'Walk-in'}</strong>
+            <span class="status-pill ${String(row.status || 'pending').toLowerCase()}">${String(row.status || 'pending').toUpperCase()}</span>
+          </div>
+          <div class="restaurant-item-meta">
+            <span>#${row.requestId || '-'}</span>
+            <span>${row.createdAt || '-'}</span>
+            <span>${row.reservationLabel || 'Walk-in'}</span>
+          </div>
+          <div class="restaurant-item-meta">
+            <span>${row.itemsCount || 0} items</span>
+            <span>${money(row.total || 0)}</span>
+            <span>${row.itemPreview || '-'}</span>
+          </div>
+        </article>
+      `).join('') || '<p style="margin:0;color:#8b8b8b;">No restaurant orders yet.</p>';
+
+      el('restaurantTopItemsBody').innerHTML = topItems.map((item) => `
+        <tr>
+          <td>${item.name || '-'}</td>
+          <td>${item.quantity || 0}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="2">No top-selling items yet.</td></tr>';
+    }
+
+    function openFoodPos() {
+      state.selectedCategory = state.categories.find((cat) => cat !== 'All') || 'Meals';
+      switchView('orders');
+    }
+
+    function addToCart(menuId) {
+      const menuItem = state.menu.find((m) => String(m.menu_id) === String(menuId));
+      if (!menuItem) return;
+
+      const existing = state.cart.find((c) => String(c.menu_id) === String(menuId));
+      if (existing) {
+        existing.quantity += 1;
+      } else {
+        state.cart.push({
+          menu_id: String(menuItem.menu_id),
+          name: menuItem.name,
+          category: menuItem.category || 'Other',
+          price: Number(menuItem.price || 0),
+          quantity: 1,
+        });
+      }
+
+      renderCart();
+    }
+
+    function updateQty(menuId, diff) {
+      const item = state.cart.find((c) => String(c.menu_id) === String(menuId));
+      if (!item) return;
+      item.quantity = Math.max(0, item.quantity + diff);
+      if (item.quantity === 0) {
+        state.cart = state.cart.filter((c) => String(c.menu_id) !== String(menuId));
+      }
+      renderCart();
+    }
+
+    function renderCart() {
+      if (state.cart.length === 0) {
+        el('orderLines').innerHTML = '<p style="color:#8e8e8e; margin:0;">No item in cart yet.</p>';
+        el('itemsCount').textContent = '0';
+        el('subtotal').textContent = money(0);
+        el('orderTotal').textContent = money(0);
+        return;
+      }
+
+      el('orderLines').innerHTML = state.cart.map((item) => `
+        <div class="order-line">
+          <div>
+            <strong>${item.name}</strong>
+            <div style="font-size:0.85rem;color:#8b542f;">${money(item.price)} each</div>
+          </div>
+          <div class="qty-box">
+            <button class="qty-btn" data-qty="-1" data-menu-id="${item.menu_id}">-</button>
+            <span>${item.quantity}</span>
+            <button class="qty-btn" data-qty="1" data-menu-id="${item.menu_id}">+</button>
+          </div>
+        </div>
+      `).join('');
+
+      const total = state.cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+      const qty = state.cart.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+      el('itemsCount').textContent = String(qty);
+      el('subtotal').textContent = money(total);
+      el('orderTotal').textContent = money(total);
+    }
+
+    function renderBillingInvoice(inv) {
+      state.currentInvoice = inv;
+      if (!inv) {
+        state.currentInvoiceId = null;
+        el('billingMetricInvoiceNo').textContent = '--';
+        el('billingMetricInvoiceLabel').textContent = 'Waiting for invoice';
+        el('billingMetricDue').textContent = money(0);
+        el('billingMetricGuest').textContent = 'Guest not loaded';
+        el('billingMetricBalance').textContent = money(0);
+        el('billingMetricPaid').textContent = `Paid ${money(0)}`;
+        el('billingMetricStatus').textContent = 'UNPAID';
+        el('billingMetricUpdated').textContent = 'Latest invoice not loaded';
+        el('billingAutoLabel').textContent = 'Auto load ready';
+        el('billingAutoLabel').className = 'status-pill unpaid';
+        el('billingGuestName').textContent = '--';
+        el('billingReservation').textContent = '--';
+        el('billingInvoiceNo').textContent = '--';
+        el('billingInvoiceDate').textContent = '--';
+        el('billingStay').textContent = '--';
+        el('billingStatus').textContent = 'UNPAID';
+        el('billingBalanceBadge').textContent = `${money(0)} balance`;
+        el('billingBalanceBadge').className = 'status-pill unpaid';
+        el('invoiceSummary').innerHTML = '';
+        el('invoiceItemsBody').innerHTML = '<tr><td colspan="5">No invoice selected.</td></tr>';
+        el('invoicePaymentsBody').innerHTML = '<tr><td colspan="5">No payment history.</td></tr>';
+        if (el('payAmount')) {
+          el('payAmount').value = '';
+        }
+        return;
+      }
+
+      const breakdown = inv.breakdown || {};
+      const grandTotal = Number(breakdown.grandTotal || 0);
+      const paidTotal = Number(breakdown.paidTotal || 0);
+      const balance = Number(breakdown.balance ?? Math.max(0, grandTotal - paidTotal));
+      const status = String(inv.status || 'unpaid').toLowerCase();
+
+      el('billingMetricInvoiceNo').textContent = inv.invoiceNo || `#${inv.invoiceId}`;
+      el('billingMetricInvoiceLabel').textContent = `Invoice #${inv.invoiceId}`;
+      el('billingMetricDue').textContent = money(grandTotal);
+      el('billingMetricGuest').textContent = inv.guestName || 'Walk-in';
+      el('billingMetricBalance').textContent = money(balance);
+      el('billingMetricPaid').textContent = `Paid ${money(paidTotal)}`;
+      el('billingMetricStatus').textContent = status.toUpperCase();
+      el('billingMetricUpdated').textContent = `Loaded ${new Date().toLocaleString()}`;
+      el('billingAutoLabel').textContent = status === 'paid' ? 'Paid invoice' : balance > 0 ? 'Open balance' : 'Invoice loaded';
+      el('billingAutoLabel').className = `status-pill ${status === 'paid' ? 'paid' : balance > 0 ? 'partial' : 'unpaid'}`;
+
+      el('billingGuestName').textContent = inv.guestName || 'Walk-in';
+      el('billingReservation').textContent = inv.reservationCode || inv.reservationId || '--';
+      el('billingInvoiceNo').textContent = inv.invoiceNo || `#${inv.invoiceId}`;
+      el('billingInvoiceDate').textContent = inv.invoiceDate || new Date().toLocaleString();
+      el('billingStay').textContent = inv.roomNumbers || inv.reservationLabel || 'Walk-in';
+      el('billingStatus').textContent = status.toUpperCase();
+
+      el('billingBalanceBadge').textContent = `${money(balance)} balance`;
+      el('billingBalanceBadge').className = `status-pill ${status === 'paid' ? 'paid' : balance > 0 ? 'partial' : 'unpaid'}`;
+
+      const summaryRows = [
+        ['Subtotal', money(breakdown.subtotal || 0)],
+        ['Tax', money(breakdown.tax || 0)],
+        ['Service Charge', money(breakdown.serviceCharge || 0)],
+        ['Discount', money(breakdown.discount || 0)],
+        ['Paid Total', money(paidTotal)],
+        ['Grand Total', money(grandTotal)],
+      ];
+      el('invoiceSummary').innerHTML = summaryRows.map(([label, value]) => `<div class="summary-item"><strong>${label}</strong>${value}</div>`).join('');
+
+      const items = Array.isArray(inv.items) ? inv.items : [];
+      el('invoiceItemsBody').innerHTML = items.map((it) => `
+        <tr>
+          <td>${it.line_type || '-'}</td>
+          <td>${it.description || '-'}</td>
+          <td>${it.quantity || 0}</td>
+          <td>${money(it.unit_price || 0)}</td>
+          <td>${money(it.line_total || 0)}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="5">No invoice items.</td></tr>';
+
+      const payments = Array.isArray(inv.payments) ? inv.payments : [];
+      el('invoicePaymentsBody').innerHTML = payments.map((payment) => `
+        <tr>
+          <td>${payment.paid_at || '-'}</td>
+          <td>${String(payment.payment_method || '-').toUpperCase()}</td>
+          <td>${payment.provider_reference || '-'}</td>
+          <td>${money(payment.amount || 0)}</td>
+          <td><span class="status-pill ${String(payment.status || 'pending').toLowerCase()}">${String(payment.status || 'pending').toUpperCase()}</span></td>
+        </tr>
+      `).join('') || '<tr><td colspan="5">No payment history.</td></tr>';
+
+      if (el('payAmount')) {
+        el('payAmount').value = String(balance > 0 ? balance.toFixed(2) : grandTotal.toFixed(2));
+      }
+      if (el('payReference')) {
+        el('payReference').value = inv.invoiceNo || '';
+      }
+    }
+
+    function renderReceipt(receipt) {
+      if (!receipt) {
+        el('receiptPanel').classList.remove('open');
+        el('receiptPanel').setAttribute('aria-hidden', 'true');
+        return;
+      }
+
+      el('receiptPanel').classList.add('open');
+      el('receiptPanel').setAttribute('aria-hidden', 'false');
+      const guestName = receipt.guestName || (state.selectedReservation ? state.selectedReservation.guest_name : 'Walk-in Customer');
+      const guestEmail = receipt.guestEmail || '';
+      const guestPhone = receipt.guestPhone || '';
+      const reservationText = receipt.reservationId || (state.selectedReservation ? state.selectedReservation.reservation_code : 'Walk-in');
+      const receiptDate = receipt.createdAt || new Date().toLocaleString();
+
+      let customerBlock = guestName;
+      if (guestEmail) customerBlock += `\n${guestEmail}`;
+      if (guestPhone) customerBlock += `\n${guestPhone}`;
+      el('receiptBillTo').textContent = customerBlock;
+      el('receiptShipTo').textContent = state.selectedReservation
+        ? `${state.selectedReservation.room_numbers || 'Room'}\n${state.selectedReservation.reservation_code}`
+        : 'Walk-in';
+
+      el('receiptInfoValues').innerHTML = `
+        <div class="receipt-value-row"><strong>No.</strong><span>${receipt.requestId}</span></div>
+        <div class="receipt-value-row"><strong>Date</strong><span>${receiptDate}</span></div>
+        <div class="receipt-value-row"><strong>Ref</strong><span>${reservationText}</span></div>
+        <div class="receipt-value-row"><strong>Type</strong><span>${state.selectedReservation ? 'Room Service' : 'Walk-in'}</span></div>
+      `;
+
+      el('receiptBody').innerHTML = receipt.items.map((item) => `
+        <tr>
+          <td>${item.quantity}</td>
+          <td>${item.name}</td>
+          <td>${money(item.unitPrice)}</td>
+          <td>${money(item.quantity * item.unitPrice)}</td>
+        </tr>
+      `).join('');
+
+      const subtotal = receipt.items.reduce((sum, item) => sum + (Number(item.unitPrice) * Number(item.quantity)), 0);
+      const tax = receipt.tax || Number((subtotal * 0.0625).toFixed(2));
+      const total = Number(receipt.total || subtotal + tax);
+
+      el('receiptBigTotal').textContent = money(total);
+      el('receiptTotals').innerHTML = `
+        <div class="receipt-value-row"><strong>Items</strong><span>${receipt.items.length}</span></div>
+        <div class="receipt-value-row"><strong>Subtotal</strong><span>${money(subtotal)}</span></div>
+        <div class="receipt-value-row"><strong>Sales Tax</strong><span>${money(tax)}</span></div>
+        <div class="receipt-value-row"><strong>Total</strong><span>${money(total)}</span></div>
+        <div class="receipt-value-row"><strong>Balance</strong><span>${money(total)}</span></div>
+      `;
+
+      el('receiptPaymentInstructions').textContent = receipt.notes
+        ? `Note: ${receipt.notes}`
+        : 'Payment settled at cashier counter.';
+    }
+
+    function openReceiptPdf(receipt) {
+      if (!receipt) return;
+      const params = new URLSearchParams();
+      params.set('action', 'pos.receipt.pdf');
+      params.set('requestId', String(receipt.requestId));
+      window.open(`../api/print.php?${params.toString()}`, '_blank', 'noopener');
+    }
+
+    function exportReceiptCsv(receipt) {
+      if (!receipt) return;
+      const rows = [
+        ['Receipt No', `POS-${receipt.requestId}`],
+        ['Created At', receipt.createdAt || ''],
+        ['Reservation', receipt.reservationId || 'Walk-in'],
+        ['Notes', receipt.notes || ''],
+        ['Item', 'Category', 'Qty', 'Unit Price', 'Line Total'],
+        ...receipt.items.map((item) => [item.name, item.category || '', item.quantity, item.unitPrice, item.quantity * item.unitPrice]),
+        ['', '', '', 'Total', receipt.total || 0],
+      ];
+
+      const csv = rows.map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `receipt_${receipt.requestId}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    async function checkout() {
+      if (state.cart.length === 0) {
+        toast('Select at least one item.');
+        return;
+      }
+
+      if (state.posMode === 'booking' && !state.selectedRoomId) {
+        toast('Select a room before checkout.');
+        return;
+      }
+
+      const reservationRaw = String(el('reservationId').value || '').trim();
+      const manualName = String(el('customerName').value || '').trim();
+      const bookingName = `${String(el('bookFirstName').value || '').trim()} ${String(el('bookLastName').value || '').trim()}`.trim();
+      const customerName = state.walkInActive ? 'Walk-in Customer' : (manualName || bookingName);
+      const customerEmail = String(el('customerEmail').value || el('bookEmail').value || '').trim();
+      const customerPhone = String(el('customerPhone').value || el('bookPhone').value || '').trim();
+
+      if (!customerName) {
+        toast('Enter customer name before checkout.');
+        el('customerName').focus();
+        return;
+      }
+
+      const total = state.cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+      const selectedRoom = ROOM_CATALOG.find((r) => Number(r.room_id) === Number(state.selectedRoomId));
+      const payload = {
+        reservationId: reservationRaw ? Number(reservationRaw) : null,
+        guestName: customerName,
+        guestEmail: customerEmail,
+        guestPhone: customerPhone,
+        reservationLabel: reservationRaw
+          ? `Reservation #${reservationRaw}`
+          : (selectedRoom ? `Room ${selectedRoom.room_number}` : (state.walkInActive ? 'Walk-in' : 'Named booking/order')),
+        notes: el('posNotes').value.trim(),
+        total,
+        items: state.cart.map((item) => ({
+          name: item.name,
+          category: item.category,
+          quantity: item.quantity,
+          unitPrice: item.price,
+        })),
+      };
+
+      const data = await api('../api/hms.php?action=cashier.checkout', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+
+      state.lastReceipt = {
+        requestId: data.data.requestId,
+        reservationId: data.data.reservationId,
+        guestName: customerName,
+        guestEmail: customerEmail,
+        guestPhone: customerPhone,
+        reservationLabel: payload.reservationLabel,
+        total: data.data.total,
+        notes: data.data.notes || '',
+        items: data.data.items || payload.items,
+        createdAt: new Date().toLocaleString(),
+      };
+
+      state.cart = [];
+      renderCart();
+      el('posNotes').value = '';
+      el('reservationId').value = '';
+      el('customerName').value = '';
+      el('customerEmail').value = '';
+      el('customerPhone').value = '';
+      el('bookFirstName').value = '';
+      el('bookLastName').value = '';
+      el('bookEmail').value = '';
+      el('bookPhone').value = '';
+      if (data.data.invoice && data.data.invoice.invoiceId) {
+        state.currentInvoiceId = Number(data.data.invoice.invoiceId);
+        el('invoiceIdInput').value = String(state.currentInvoiceId);
+        await loadInvoice(state.currentInvoiceId).catch(() => {});
+      }
+      toast(`Checkout #${data.data.requestId} completed.`);
+      renderReceipt(state.lastReceipt);
+      await Promise.all([loadPosFeed(), loadCheckoutQueue()]);
+    }
+
+    async function loadInvoice(invoiceId = null) {
+      const targetInvoiceId = invoiceId !== null ? Number(invoiceId) : Number(el('invoiceIdInput').value || 0);
+      const path = targetInvoiceId
+        ? `../api/billing.php?action=invoice&invoiceId=${targetInvoiceId}`
+        : '../api/billing.php?action=latest.invoice';
+
+      const data = await api(path);
+      const inv = data.data.invoice;
+      state.currentInvoiceId = Number(inv.invoiceId);
+      el('invoiceIdInput').value = String(inv.invoiceId);
+      renderBillingInvoice({
+        ...inv,
+        reservationCode: inv.reservationCode || inv.reservationId || '',
+        invoiceDate: inv.invoiceDate || inv.invoice_date || '',
+      });
+      return inv;
+    }
+
+    async function loadLatestInvoice() {
+      try {
+        await loadInvoice(null);
+      } catch (error) {
+        renderBillingInvoice(null);
+        throw error;
+      }
+    }
+
+    async function recordPayment() {
+      if (!state.currentInvoiceId) {
+        toast('Load an invoice first.');
+        return;
+      }
+
+      const payload = {
+        invoiceId: state.currentInvoiceId,
+        amount: Number(el('payAmount').value || 0),
+        method: el('billPayMethod').value,
+        reference: String(el('payReference').value || '').trim(),
+      };
+
+      const data = await api('../api/billing.php?action=payment.record', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+
+      state.lastTransactionId = Number(data.data.transactionId || 0);
+      toast(`Payment recorded. Remaining balance: ${money(data.data.balance)}`);
+      await loadInvoice();
+      await loadRecentTransactions();
+    }
+
+    function openPrint(path) {
+      window.open(path, '_blank', 'noopener');
+    }
+
+    function renderTransactions(rows) {
+      el('txnBody').innerHTML = rows.map((r) => `
+        <tr>
+          <td>${r.paid_at || '-'}</td>
+          <td>${r.guest_name || 'Walk-in'}</td>
+          <td>${r.invoice_no || r.invoice_id || '-'}</td>
+          <td>${r.payment_method || '-'}</td>
+          <td>${money(r.amount || 0)}</td>
+          <td><span class="pill-status ${String(r.status || 'pending').toLowerCase()}">${r.status || 'pending'}</span></td>
+        </tr>
+      `).join('') || '<tr><td colspan="6">No recent transactions.</td></tr>';
+
+      el('metricTransactions').textContent = String(rows.length);
+      const cashflow = rows.reduce((sum, r) => sum + Number(r.amount || 0), 0);
+      el('metricCashflow').textContent = money(cashflow);
+    }
+
+    function renderFrontdeskReservations() {
+      const rows = state.frontdeskReservations || [];
+      el('frontdeskResBody').innerHTML = rows.map((r) => `
+        <tr>
+          <td>${r.reservation_code || r.reservation_id}</td>
+          <td>${r.guest_name}</td>
+          <td>${r.room_numbers || '-'}</td>
+          <td>${r.check_in} to ${r.check_out}</td>
+          <td>${r.status}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="5">No active reservations.</td></tr>';
+      el('metricReservations').textContent = String(rows.length);
+
+      const actionable = rows.filter((r) => ['pending', 'confirmed', 'checked_in'].includes(String(r.status || '').toLowerCase()));
+      el('frontdeskReservationSelect').innerHTML = actionable.map((r) => {
+        const code = r.reservation_code || `RES-${r.reservation_id}`;
+        const room = r.room_numbers || 'Room';
+        const guest = r.guest_name || 'Guest';
+        const status = String(r.status || '').toUpperCase();
+        return `<option value="${r.reservation_id}">${code} | ${guest} | ${room} | ${status}</option>`;
+      }).join('') || '<option value="">No reservation available</option>';
+    }
+
+    function wireEvents() {
+      document.querySelectorAll('.nav-tab').forEach((btn) => {
+        btn.addEventListener('click', () => switchView(btn.dataset.view));
+      });
+
+      el('btnLogin').addEventListener('click', async () => {
+        try {
+          await login();
+        } catch (e) {
+          toast(e.message || 'Login failed. Please try again.');
+          el('loginModal').classList.add('open');
+        }
+      });
+      el('btnLogout').addEventListener('click', async () => {
+        try {
+          await api('../api/auth.php?action=logout', { method: 'POST' });
+        } catch (e) {
+          // Redirect to homepage even if session is already gone.
+        }
+        window.location.href = 'index.php';
+      });
+
+      el('btnRefreshPos').addEventListener('click', () => loadMenu().catch((e) => toast(e.message)));
+      el('menuSearch').addEventListener('input', () => renderMenuGrid());
+
+      document.addEventListener('click', (ev) => {
+        const processId = ev.target.getAttribute('data-process-checkout');
+        if (processId) {
+          processCheckout(Number(processId)).catch((e) => toast(e.message));
+          return;
+        }
+
+        const roomId = ev.target.closest('[data-room-id]')?.getAttribute('data-room-id');
+        if (roomId && state.posMode === 'booking') {
+          state.selectedRoomId = Number(roomId);
+          renderRoomGuide();
+          syncBookingCartFromSelectedRoom();
+          return;
+        }
+
+        const cat = ev.target.getAttribute('data-cat');
+        if (cat) {
+          state.selectedCategory = cat;
+          renderCategoryTabs();
+          renderMenuGrid();
+          return;
+        }
+
+        const roomMode = ev.target.getAttribute('data-room-mode');
+        if (roomMode === 'walkin') {
+          state.selectedReservation = null;
+          renderRoomStrip();
+          return;
+        }
+
+        const resId = ev.target.getAttribute('data-res-id');
+        if (resId) {
+          state.selectedReservation = state.reservations.find((r) => Number(r.reservation_id) === Number(resId)) || null;
+          renderRoomStrip();
+          return;
+        }
+
+        const menuId = ev.target.closest('[data-menu-id]')?.getAttribute('data-menu-id');
+        if (menuId) {
+          addToCart(menuId);
+          return;
+        }
+
+        const qty = ev.target.getAttribute('data-qty');
+        const qtyMenu = ev.target.getAttribute('data-menu-id');
+        if (qty && qtyMenu) {
+          updateQty(qtyMenu, Number(qty));
+          return;
+        }
+      });
+
+      el('btnClearOrder').addEventListener('click', () => {
+        state.cart = [];
+        renderCart();
+      });
+      el('btnWalkIn').addEventListener('click', toggleWalkIn);
+      el('btnCheckout').addEventListener('click', () => checkout().catch((e) => toast(e.message)));
+      el('btnPrintReceiptNow').addEventListener('click', () => openReceiptPdf(state.lastReceipt));
+      el('btnExportReceiptCsv').addEventListener('click', () => exportReceiptCsv(state.lastReceipt));
+      el('btnCloseReceipt').addEventListener('click', () => renderReceipt(null));
+
+      el('btnLoadInvoice').addEventListener('click', () => loadInvoice().catch((e) => toast(e.message)));
+      el('btnLoadLatestInvoice').addEventListener('click', () => loadLatestInvoice().catch((e) => toast(e.message)));
+      el('btnRecordPayment').addEventListener('click', () => recordPayment().catch((e) => toast(e.message)));
+      el('btnPrintInvoice').addEventListener('click', () => {
+        if (!state.currentInvoiceId) {
+          toast('Load an invoice first.');
+          return;
+        }
+        openPrint(`../api/print.php?action=invoice.pdf&invoiceId=${encodeURIComponent(state.currentInvoiceId)}`);
+      });
+      el('btnPrintReceipt').addEventListener('click', () => {
+        if (!state.lastTransactionId) {
+          toast('Record a payment first.');
+          return;
+        }
+        openPrint(`../api/print.php?action=receipt.pdf&transactionId=${encodeURIComponent(state.lastTransactionId)}`);
+      });
+
+      el('btnFrontdeskCheckin').addEventListener('click', () => processFrontdeskCheckin().catch((e) => toast(e.message)));
+      el('btnFrontdeskCheckout').addEventListener('click', () => processFrontdeskCheckout().catch((e) => toast(e.message)));
+      el('btnFrontdeskRoomUpdate').addEventListener('click', () => updateFrontdeskRoomStatus().catch((e) => toast(e.message)));
+      el('btnFrontdeskServiceRequest').addEventListener('click', () => createFrontdeskServiceRequest().catch((e) => toast(e.message)));
+
+      el('btnRefreshRestaurant').addEventListener('click', () => loadRestaurantPanel().catch((e) => toast(e.message)));
+      el('btnGoFoodPos').addEventListener('click', openFoodPos);
+    }
+
+    wireEvents();
+    setInterval(() => {
+      if (!state.user) {
+        return;
+      }
+
+      Promise.all([
+        loadReservations(),
+        loadFrontdeskReservations(),
+        loadRoomStatuses(),
+        loadRestaurantPanel(),
+        loadRecentTransactions(),
+      ]).catch(() => {});
+    }, 30000);
+    checkSession();
+  </script>
+</body>
+</html>

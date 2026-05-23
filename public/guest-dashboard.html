@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#2d1f1b">
+  <title>InnSync - Guest Portal</title>
+  
+  <!-- Design System CSS -->
+  <link rel="stylesheet" href="assets/css/design-system.css">
+  <link rel="stylesheet" href="assets/css/guest-dashboard.css">
+  
+  <style>
+    /* Header Navigation */
+    .guest-header {
+      background: linear-gradient(135deg, #2d1f1b 0%, #3d2a22 100%);
+      color: white;
+      padding: 1.5rem 2rem;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    
+    .guest-header-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      max-width: 1400px;
+      margin: 0 auto;
+      gap: 1rem;
+    }
+    
+    .guest-logo {
+      font-size: 1.5rem;
+      font-weight: bold;
+      letter-spacing: 0.05em;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    
+    .guest-nav {
+      display: flex;
+      gap: 2rem;
+      align-items: center;
+      flex: 1;
+      justify-content: flex-end;
+    }
+    
+    .guest-nav-link {
+      color: rgba(255, 255, 255, 0.85);
+      text-decoration: none;
+      font-size: 0.9rem;
+      transition: color 150ms ease;
+      cursor: pointer;
+    }
+    
+    .guest-nav-link:hover {
+      color: #c9a961;
+    }
+    
+    .guest-user-menu {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding-left: 1rem;
+      border-left: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    
+    .guest-user-avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: #c9a961;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      color: #2d1f1b;
+      cursor: pointer;
+      transition: background 150ms ease;
+    }
+    
+    .guest-user-avatar:hover {
+      background: #d4b56e;
+    }
+    
+    .guest-logout-btn {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: white;
+      padding: 0.5rem 1rem;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: all 150ms ease;
+    }
+    
+    .guest-logout-btn:hover {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+
+    /* Loading States */
+    .loading-skeleton {
+      background: linear-gradient(
+        90deg,
+        #f0f0f0 25%,
+        #e0e0e0 50%,
+        #f0f0f0 75%
+      );
+      background-size: 200% 100%;
+      animation: shimmer 2s infinite;
+    }
+
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .guest-header-inner {
+        flex-wrap: wrap;
+      }
+      
+      .guest-nav {
+        order: 3;
+        width: 100%;
+        flex-direction: column;
+        gap: 0.5rem;
+        margin-top: 1rem;
+        border-top: 1px solid rgba(255, 255, 255, 0.2);
+        padding-top: 1rem;
+      }
+      
+      .guest-user-menu {
+        border-left: none;
+        padding-left: 0;
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body data-theme="light">
+  <!-- Header Navigation -->
+  <header class="guest-header">
+    <div class="guest-header-inner">
+      <div class="guest-logo">
+        🏨 InnSync
+      </div>
+      
+      <nav class="guest-nav">
+        <a class="guest-nav-link" onclick="scrollToSection('bookings')">My Bookings</a>
+        <a class="guest-nav-link" onclick="scrollToSection('services')">Services</a>
+        <a class="guest-nav-link" onclick="scrollToSection('orders')">Orders</a>
+        <a class="guest-nav-link" onclick="scrollToSection('invoices')">Invoices</a>
+      </nav>
+      
+      <div class="guest-user-menu">
+        <span class="guest-user-avatar" id="userInitials" title="Profile">?</span>
+        <button class="guest-logout-btn" onclick="handleLogout()">Logout</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <div class="guest-container">
+    <!-- Hero Section -->
+    <section class="hero-section">
+      <div class="hero-content">
+        <h1 class="hero-title">Welcome to Your Stay</h1>
+        <p class="hero-subtitle">Manage your reservations, order services, and track requests in real-time</p>
+      </div>
+    </section>
+
+    <!-- Main Content -->
+    <div class="guest-main">
+      <!-- Quick Status Indicator -->
+      <div class="quick-status" id="quickStatus" style="display: none;">
+        <div class="status-card">
+          <span class="status-dot" id="statusDot"></span>
+          <div class="status-info">
+            <span class="status-label" id="statusLabel">Checking status...</span>
+            <span class="status-detail" id="statusDetail"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Actions -->
+      <section class="quick-actions">
+        <button class="action-btn" onclick="openServiceRequest()">
+          <span class="action-icon">🔔</span>
+          <span class="action-label">Service Request</span>
+        </button>
+        <button class="action-btn" onclick="openRoomService()">
+          <span class="action-icon">🍽️</span>
+          <span class="action-label">Room Service</span>
+        </button>
+        <button class="action-btn" onclick="openHousekeeping()">
+          <span class="action-icon">🧹</span>
+          <span class="action-label">Housekeeping</span>
+        </button>
+        <button class="action-btn" onclick="openBilling()">
+          <span class="action-icon">💳</span>
+          <span class="action-label">Billing</span>
+        </button>
+      </section>
+
+      <!-- Bookings Section -->
+      <section class="section" id="bookings">
+        <div class="section-header">
+          <h2 class="section-title">My Bookings</h2>
+          <span class="section-count" id="bookingCount">0</span>
+        </div>
+        
+        <div id="bookingsContainer" class="bookings-grid">
+          <!-- Booking cards loaded here -->
+          <div class="loading-skeleton" style="height: 200px; border-radius: 8px;"></div>
+          <div class="loading-skeleton" style="height: 200px; border-radius: 8px;"></div>
+        </div>
+      </section>
+
+      <!-- Services Section -->
+      <section class="section" id="services">
+        <div class="section-header">
+          <h2 class="section-title">Available Services</h2>
+          <span class="section-subtitle">Enhance your stay</span>
+        </div>
+        
+        <div id="servicesContainer" class="services-grid">
+          <!-- Service cards loaded here -->
+          <div class="loading-skeleton" style="height: 180px; border-radius: 8px;"></div>
+          <div class="loading-skeleton" style="height: 180px; border-radius: 8px;"></div>
+          <div class="loading-skeleton" style="height: 180px; border-radius: 8px;"></div>
+          <div class="loading-skeleton" style="height: 180px; border-radius: 8px;"></div>
+        </div>
+      </section>
+
+      <!-- Room Service Orders Section -->
+      <section class="section" id="orders">
+        <div class="section-header">
+          <h2 class="section-title">Recent Orders</h2>
+          <span class="section-count" id="orderCount">0</span>
+        </div>
+        
+        <div id="ordersContainer" class="orders-container">
+          <!-- Order cards loaded here -->
+          <div class="loading-skeleton" style="height: 150px; border-radius: 8px;"></div>
+          <div class="loading-skeleton" style="height: 150px; border-radius: 8px;"></div>
+        </div>
+      </section>
+
+      <!-- Invoices Section -->
+      <section class="section" id="invoices">
+        <div class="section-header">
+          <h2 class="section-title">Invoices & Billing</h2>
+          <span class="section-count" id="invoiceCount">0</span>
+        </div>
+        
+        <div id="invoicesContainer" class="invoices-container">
+          <!-- Invoice cards loaded here -->
+          <div class="loading-skeleton" style="height: 200px; border-radius: 8px;"></div>
+          <div class="loading-skeleton" style="height: 200px; border-radius: 8px;"></div>
+        </div>
+      </section>
+
+      <!-- Notifications Section -->
+      <section class="section">
+        <div class="section-header">
+          <h2 class="section-title">Recent Notifications</h2>
+        </div>
+        
+        <div id="notificationsContainer" class="notifications-panel">
+          <!-- Notifications loaded here -->
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Modals -->
+  <!-- Service Request Modal -->
+  <div id="serviceRequestModal" class="modal-backdrop" style="display: none;" onclick="closeModal('serviceRequestModal')">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Service Request</h3>
+        <button class="modal-close" onclick="closeModal('serviceRequestModal')">×</button>
+      </div>
+      <div class="modal-body">
+        <form id="serviceRequestForm" onsubmit="submitServiceRequest(event)">
+          <div class="form-group">
+            <label for="serviceType">Service Type</label>
+            <select id="serviceType" name="serviceType" required>
+              <option value="">Select a service...</option>
+              <option value="maintenance">Maintenance</option>
+              <option value="linens">Clean Linens</option>
+              <option value="toiletries">Extra Toiletries</option>
+              <option value="concierge">Concierge</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          
+          <div class="form-group">
+            <label for="priority">Priority</label>
+            <select id="priority" name="priority">
+              <option value="normal">Normal</option>
+              <option value="urgent">Urgent</option>
+            </select>
+          </div>
+          
+          <div class="form-group">
+            <label for="description">Description</label>
+            <textarea id="description" name="description" rows="4" placeholder="Tell us what you need..." required></textarea>
+          </div>
+          
+          <div class="form-group">
+            <label for="phoneNumber">Phone Number</label>
+            <input type="tel" id="phoneNumber" name="phoneNumber" placeholder="Contact number">
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('serviceRequestModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="submitServiceRequest()">Submit Request</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Room Service Modal -->
+  <div id="roomServiceModal" class="modal-backdrop" style="display: none;" onclick="closeModal('roomServiceModal')">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Room Service Menu</h3>
+        <button class="modal-close" onclick="closeModal('roomServiceModal')">×</button>
+      </div>
+      <div class="modal-body">
+        <div id="menuContainer">
+          <!-- Menu items loaded here -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Housekeeping Modal -->
+  <div id="housekeepingModal" class="modal-backdrop" style="display: none;" onclick="closeModal('housekeepingModal')">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Housekeeping Services</h3>
+        <button class="modal-close" onclick="closeModal('housekeepingModal')">×</button>
+      </div>
+      <div class="modal-body">
+        <form id="housekeepingForm" onsubmit="submitHousekeeping(event)">
+          <div class="form-group">
+            <label for="housekeepingService">Service</label>
+            <select id="housekeepingService" name="service" required>
+              <option value="">Select service...</option>
+              <option value="room_cleaning">Room Cleaning</option>
+              <option value="towel_change">Towel Change</option>
+              <option value="linen_change">Linen Change</option>
+              <option value="trash_removal">Trash Removal</option>
+            </select>
+          </div>
+          
+          <div class="form-group">
+            <label for="housekeepingTime">Preferred Time</label>
+            <input type="time" id="housekeepingTime" name="time" required>
+          </div>
+          
+          <div class="form-group">
+            <label>
+              <input type="checkbox" name="dnd" id="dndCheckbox"> Do Not Disturb After Service
+            </label>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('housekeepingModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="submitHousekeeping()">Request Service</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Billing Modal -->
+  <div id="billingModal" class="modal-backdrop" style="display: none;" onclick="closeModal('billingModal')">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Billing Summary</h3>
+        <button class="modal-close" onclick="closeModal('billingModal')">×</button>
+      </div>
+      <div class="modal-body">
+        <div id="billingSummary">
+          <!-- Billing summary loaded here -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Required Scripts -->
+  <script src="assets/js/utils/api-client.js"></script>
+  <script src="assets/js/utils/realtime.js"></script>
+  <script src="assets/js/utils/notifications.js"></script>
+  <script src="assets/js/utils/ui-helpers.js"></script>
+  
+  <!-- Guest Dashboard Controller -->
+  <script src="assets/js/dashboards/guest-controller.js"></script>
+</body>
+</html>
